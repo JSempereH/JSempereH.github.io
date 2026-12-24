@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InSAR from Scratch (III): Near Real-Time Monitoring with the Instantaneous State · Javier Sempere</title>
+<meta name="description" content="Third post on probabilistic InSAR: near real-time monitoring with a recursive estimate of the instantaneous state of the ground.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/insar-instantaneous-state/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="InSAR from Scratch (III): Near Real-Time Monitoring with the Instantaneous State">
+<meta property="og:description" content="Third post on probabilistic InSAR: near real-time monitoring with a recursive estimate of the instantaneous state of the ground.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/insar-instantaneous-state/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"InSAR from Scratch (III): Near Real-Time Monitoring with the Instantaneous State","description":"Third post on probabilistic InSAR: near real-time monitoring with a recursive estimate of the instantaneous state of the ground.","datePublished":"2026-07-11","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"insar, math"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 11 July 2026 · 12 min read</span></p>
+    <h1 class="title">InSAR from Scratch (III): Near Real-Time Monitoring with the Instantaneous State</h1>
+    <p class="stand">Third post on probabilistic InSAR: near real-time monitoring with a recursive estimate of the instantaneous state of the ground.</p>
+    <ol class="toc" aria-label="Contents"><li><a href="#why-batch-estimation-doesn-t-work-for-monitoring">Why batch estimation doesn’t work for monitoring</a></li><li><a href="#recursive-least-squares">Recursive least squares</a></li><li><a href="#letting-the-state-evolve">Letting the state evolve</a></li><li><a href="#connecting-the-state-to-the-wrapped-phase">Connecting the state to the wrapped phase</a></li><li><a href="#three-ways-of-unwrapping">Three ways of unwrapping</a></li><li><a href="#references">References</a></li></ol>
+  </header>
+  <div class="prose">
+<p>The <a href="/blog/insar-model-selection/">previous post</a> ended with a full pipeline for
+choosing a deformation model at each point. It works on a <strong>batch</strong> of data: you
+already have all <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi></mrow><annotation encoding="application/x-tex">m</annotation></semantics></math></span></eq> epochs, and you fit one fixed set of parameters to the whole
+period. That’s fine for looking back at a finished dataset. It’s much less useful
+if new acquisitions keep coming in every few days and you want to know what a
+building is doing <em>now</em>.</p>
+<p>This post follows Wang, Brouwer, van Leijen &amp; Hanssen (2026), who replace the batch
+fit with a recursive filter. It goes in three steps: update an estimate one
+observation at a time, let the estimate change over time, and finally connect it to
+the wrapped phase, which brings unwrapping back in a new form.</p>
+<h2 id="why-batch-estimation-doesn-t-work-for-monitoring">Why batch estimation doesn’t work for monitoring</h2>
+<p>Every model so far had the form <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="double-struck">E</mi><mo stretchy="false">[</mo><mi>y</mi><mo stretchy="false">]</mo><mo>=</mo><mi>A</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\mathbb{E}[y] = Ax</annotation></semantics></math></span></eq>, with a single, fixed <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq> for
+the entire period. For monitoring this causes two separate problems.</p>
+<p>The first is cost. Every new acquisition adds one entry to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>, and recomputing
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover accent="true"><mi>x</mi><mo>^</mo></mover><mo>=</mo><mo stretchy="false">(</mo><msup><mi>A</mi><mi>T</mi></msup><msubsup><mi>Q</mi><mrow><mi>y</mi><mi>y</mi></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mi>A</mi><msup><mo stretchy="false">)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup><msup><mi>A</mi><mi>T</mi></msup><msubsup><mi>Q</mi><mrow><mi>y</mi><mi>y</mi></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mi>y</mi></mrow><annotation encoding="application/x-tex">\hat x = (A^TQ_{yy}^{-1}A)^{-1}A^TQ_{yy}^{-1}y</annotation></semantics></math></span></eq> from scratch means solving the
+whole system again, for millions of points, every few days. Reprocessing an
+ever-growing history doesn’t scale.</p>
+<p>The second problem is more fundamental. A fixed <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq> can’t describe a point whose
+behaviour changes halfway through the series, for example a building that was stable
+and starts sinking once construction begins next door. Refitting more often doesn’t
+help, because the model has the wrong shape. A growing-window fit will follow the
+change eventually, but slowly: every past observation pulls on the estimate as much
+as the new ones, so the change gets averaged against years of “before” data.</p>
+<p>So we need two things: update the estimate one observation at a time, and let the
+estimate itself evolve. Let’s start with the first.</p>
+<h2 id="recursive-least-squares">Recursive least squares</h2>
+<p>Assume for now that <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq> really is constant, but we want to add each new observation
+without solving the full GLS system again.</p>
+<p>After epoch <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">t-1</annotation></semantics></math></span></eq> we have an estimate <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\hat x_{t-1}</annotation></semantics></math></span></eq> with covariance
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_{t-1}}</annotation></semantics></math></span></eq>. The trick is to treat this estimate as a
+<strong>pseudo-observation</strong> of the true <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq>: <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>=</mo><mi>x</mi><mo>+</mo><msub><mi>e</mi><mi>p</mi></msub></mrow><annotation encoding="application/x-tex">\hat x_{t-1} = x + e_p</annotation></semantics></math></span></eq>, with
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>e</mi><mi>p</mi></msub><mo>∼</mo><mi mathvariant="script">N</mi><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">e_p \sim \mathcal{N}(0, Q_{\hat x_{t-1}})</annotation></semantics></math></span></eq>. A new observation arrives,
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>φ</mi><mi>t</mi></msub><mo>=</mo><msub><mi>A</mi><mi>t</mi></msub><mi>x</mi><mo>+</mo><msub><mi>e</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\varphi_t = A_t x + e_t</annotation></semantics></math></span></eq>, with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>e</mi><mi>t</mi></msub><mo>∼</mo><mi mathvariant="script">N</mi><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><msub><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">e_t \sim \mathcal{N}(0, Q_{\varphi_t})</annotation></semantics></math></span></eq> independent
+of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>e</mi><mi>p</mi></msub></mrow><annotation encoding="application/x-tex">e_p</annotation></semantics></math></span></eq>. Stacking both:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>φ</mi><mi>t</mi></msub></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mi>I</mi></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>A</mi><mi>t</mi></msub></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mi>x</mi><mo>+</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>e</mi><mi>p</mi></msub></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>e</mi><mi>t</mi></msub></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mo separator="true">,</mo><mspace width="2em"/><mi mathvariant="normal">Cov</mi><mo>⁡</mo><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><msub><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub></msub></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\begin{bmatrix} \hat x_{t-1} \\ \varphi_t \end{bmatrix}
+= \begin{bmatrix} I \\ A_t \end{bmatrix} x + \begin{bmatrix} e_p \\ e_t \end{bmatrix}, \qquad
+\operatorname{Cov} = \begin{bmatrix} Q_{\hat x_{t-1}} &amp; 0 \\ 0 &amp; Q_{\varphi_t} \end{bmatrix}.
+</annotation></semantics></math></span></div><p>This is an ordinary GLS problem with a stacked design matrix and a block-diagonal
+covariance. Plugging it into the GLS formula and multiplying out the blocks:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub><mo>=</mo><msup><mrow><mo fence="true">(</mo><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>+</mo><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>A</mi><mi>t</mi></msub><mo fence="true">)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup><mrow><mo fence="true">(</mo><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>φ</mi><mi>t</mi></msub><mo fence="true">)</mo></mrow><mo separator="true">,</mo><mspace width="2em"/><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><mo>=</mo><msup><mrow><mo fence="true">(</mo><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>+</mo><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>A</mi><mi>t</mi></msub><mo fence="true">)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\hat x_t = \left(Q_{\hat x_{t-1}}^{-1} + A_t^T Q_{\varphi_t}^{-1} A_t\right)^{-1}
+\left(Q_{\hat x_{t-1}}^{-1} \hat x_{t-1} + A_t^T Q_{\varphi_t}^{-1} \varphi_t\right),
+\qquad
+Q_{\hat x_t} = \left(Q_{\hat x_{t-1}}^{-1} + A_t^T Q_{\varphi_t}^{-1} A_t\right)^{-1}.
+</annotation></semantics></math></span></div><p>The covariance formula says something simple about <strong>precision</strong> (inverse
+covariance): the new precision is the old one plus what the new observation
+contributes, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>=</mo><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>+</mo><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>A</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_t}^{-1} = Q_{\hat x_{t-1}}^{-1} + A_t^T Q_{\varphi_t}^{-1} A_t</annotation></semantics></math></span></eq>.
+Independent Gaussian information adds up in precision, not in covariance. That’s the
+whole mechanism, and it means the update only needs <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\hat x_{t-1}</annotation></semantics></math></span></eq> and
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_{t-1}}</annotation></semantics></math></span></eq>, never the raw observations behind them.</p>
+<blockquote>
+<p><strong>The usual update form.</strong> Multiply the precision identity on the left by
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_t}</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>I</mi><mo>=</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>+</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>A</mi><mi>t</mi></msub><mspace width="1em"/><mo>⟹</mo><mspace width="1em"/><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mo>=</mo><mi>I</mi><mo>−</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>A</mi><mi>t</mi></msub><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex"> I = Q_{\hat x_t} Q_{\hat x_{t-1}}^{-1} + Q_{\hat x_t} A_t^T Q_{\varphi_t}^{-1} A_t \quad\Longrightarrow\quad Q_{\hat x_t} Q_{\hat x_{t-1}}^{-1} = I - Q_{\hat x_t} A_t^T Q_{\varphi_t}^{-1} A_t. </annotation></semantics></math></span></div><p>Substituting into <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub><mo>=</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><mrow><mo fence="true">(</mo><msubsup><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><msub><mi>φ</mi><mi>t</mi></msub><mo fence="true">)</mo></mrow></mrow><annotation encoding="application/x-tex">\hat x_t = Q_{\hat x_t}\left(Q_{\hat x_{t-1}}^{-1} \hat x_{t-1} + A_t^T Q_{\varphi_t}^{-1} \varphi_t\right)</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub><mo>=</mo><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub><msubsup><mi>A</mi><mi>t</mi><mi>T</mi></msubsup><msubsup><mi>Q</mi><msub><mi>φ</mi><mi>t</mi></msub><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mrow><mo fence="true">(</mo><msub><mi>φ</mi><mi>t</mi></msub><mo>−</mo><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo fence="true">)</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex"> \hat x_t = \hat x_{t-1} + Q_{\hat x_t} A_t^T Q_{\varphi_t}^{-1} \left(\varphi_t - A_t \hat x_{t-1}\right). </annotation></semantics></math></span></div><p>In words: predict the new observation, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_t \hat x_{t-1}</annotation></semantics></math></span></eq>, compare it with what was
+actually observed, and correct the estimate in proportion to the mismatch,
+weighted by how much the new observation is worth compared with what we already
+know.</p>
+</blockquote>
+<h3>The recursion is exact</h3>
+<p>This isn’t an approximation. The recursive update gives exactly the same <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\hat x_t</annotation></semantics></math></span></eq>
+and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mi>t</mi></msub></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_t}</annotation></semantics></math></span></eq> as a batch GLS fit on all <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi></mrow><annotation encoding="application/x-tex">t</annotation></semantics></math></span></eq> observations; it’s the same problem
+rearranged. The only difference is that adding an epoch no longer gets more expensive
+as the history grows. A quick check:</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+rng = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>(<span class="hljs-number">0</span>)
+
+m, n = <span class="hljs-number">40</span>, <span class="hljs-number">2</span>                      <span class="hljs-comment"># 40 epochs, 2 parameters (offset, velocity)</span>
+t = np.<span class="hljs-title function_ invoke__">arange</span>(m, dtype=<span class="hljs-built_in">float</span>)
+A = np.<span class="hljs-title function_ invoke__">column_stack</span>([np.<span class="hljs-title function_ invoke__">ones</span>(m), t])
+true_x = np.<span class="hljs-title function_ invoke__">array</span>([<span class="hljs-number">1.5</span>, <span class="hljs-number">0.30</span>])    <span class="hljs-comment"># offset (mm), velocity (mm/epoch)</span>
+sigma = <span class="hljs-number">0.8</span>
+y = A @ true_x + rng.<span class="hljs-title function_ invoke__">normal</span>(<span class="hljs-number">0</span>, sigma, m)
+Q = sigma**<span class="hljs-number">2</span> * np.<span class="hljs-title function_ invoke__">eye</span>(m)
+
+<span class="hljs-comment"># batch: all m observations at once</span>
+x_batch = np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">solve</span>(A.<span class="hljs-property">T</span> @ np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">solve</span>(Q, A), A.<span class="hljs-property">T</span> @ np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">solve</span>(Q, y))
+
+<span class="hljs-comment"># recursive: one epoch at a time, accumulating precision</span>
+x_hat = np.<span class="hljs-title function_ invoke__">zeros</span>(n)
+Q_x = np.<span class="hljs-title function_ invoke__">eye</span>(n) * <span class="hljs-number">1e8</span>   <span class="hljs-comment"># practically uninformative prior</span>
+
+<span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(m):
+    Ak = A[k:k+<span class="hljs-number">1</span>, :]
+    Qk = np.<span class="hljs-title function_ invoke__">array</span>([[sigma**<span class="hljs-number">2</span>]])
+    Qx_inv_new = np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">inv</span>(Q_x) + Ak.<span class="hljs-property">T</span> @ np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">inv</span>(Qk) @ Ak
+    Q_x_new = np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">inv</span>(Qx_inv_new)
+    x_hat = Q_x_new @ (np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">inv</span>(Q_x) @ x_hat + Ak.<span class="hljs-property">T</span> @ np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">inv</span>(Qk) @ y[k:k+<span class="hljs-number">1</span>])
+    Q_x = Q_x_new
+
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;batch:    &quot;</span>, x_batch)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;recursive:&quot;</span>, x_hat)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">batch:     [1.32792507 0.30634459]
+recursive: [1.32792507 0.30634459]
+</code></pre></div>
+<p>Same numbers. But this only solves the cost problem. <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq> is still assumed constant,
+and every observation gets folded into one ever more confident estimate. If the
+point’s behaviour changes, the mismatch between predictions and observations grows,
+but nothing in the update lets the estimate move to follow it.</p>
+<h2 id="letting-the-state-evolve">Letting the state evolve</h2>
+<p>To fix that, Wang et al. let the state change between epochs. The state is
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>t</mi></msub><mo>=</mo><mo stretchy="false">[</mo><msub><mi>P</mi><mi>t</mi></msub><mo separator="true">,</mo><msub><mi>v</mi><mi>t</mi></msub><msup><mo stretchy="false">]</mo><mi>T</mi></msup></mrow><annotation encoding="application/x-tex">x_t = [P_t, v_t]^T</annotation></semantics></math></span></eq>: position and <strong>instantaneous velocity</strong>. (The paper also
+carries static nuisance parameters, such as a height error and a thermal expansion
+coefficient, but they don’t take part in the dynamics, so I’ll leave them out.) They
+call this the <strong>instantaneous state (IS)</strong>.</p>
+<p>Why put velocity in the state at all, instead of tracking position and
+differentiating it? Because velocity is where your assumptions about the motion
+actually live. A statement like “this point can’t change its behaviour very quickly”
+is a statement about velocity. With velocity in the state, we can put a smoothness
+constraint directly on it, and position becomes smooth as a consequence.</p>
+<h3>The Ornstein-Uhlenbeck process</h3>
+<p>The velocity is modelled as the solution of</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>v</mi><mo>˙</mo></mover><mi>t</mi></msub><mo>=</mo><mo>−</mo><mi>ρ</mi><mtext> </mtext><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><mi>z</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="2em"/><mi>ρ</mi><mo>=</mo><mn>1</mn><mi mathvariant="normal">/</mi><mi>τ</mi><mo>&gt;</mo><mn>0</mn><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+\dot v_t = -\rho\, v_t + z(t), \qquad \rho = 1/\tau &gt; 0,
+</annotation></semantics></math></span></div><p>where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">z(t)</annotation></semantics></math></span></eq> is white noise. This is the <strong>Ornstein-Uhlenbeck (OU) process</strong>.
+Without the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mi>ρ</mi><msub><mi>v</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">-\rho v_t</annotation></semantics></math></span></eq> term it would be a random walk and the velocity could drift
+off indefinitely. The extra term keeps pulling it back towards zero, so random
+changes in velocity are gradually forgotten instead of piling up. With the noise
+intensity set to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>v</mi><mn>2</mn></msubsup><mi mathvariant="normal">/</mi><mi>τ</mi></mrow><annotation encoding="application/x-tex">2\sigma_v^2/\tau</annotation></semantics></math></span></eq>, the stationary velocity has autocovariance</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>C</mi><mi>v</mi></msub><mo stretchy="false">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><msubsup><mi>σ</mi><mi>v</mi><mn>2</mn></msubsup><mtext> </mtext><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+C_v(\Delta t) = \sigma_v^2\, e^{-\Delta t/\tau},
+</annotation></semantics></math></span></div><p>two velocities <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">\Delta t</annotation></semantics></math></span></eq> apart are correlated, the correlation decays exponentially,
+and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq> is the lag at which it has dropped to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>≈</mo><mn>0.37</mn></mrow><annotation encoding="application/x-tex">e^{-1} \approx 0.37</annotation></semantics></math></span></eq>.</p>
+<p><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\sigma_v</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq> aren’t estimated from the data. They’re a <strong>prior</strong> on how the
+object is expected to behave, set from context (the type of structure, the process
+you suspect) before looking at the series. Choosing them is a modelling decision,
+just like choosing the columns of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi></mrow><annotation encoding="application/x-tex">A</annotation></semantics></math></span></eq> was in the batch setting.</p>
+<h3>From the SDE to a transition matrix</h3>
+<p>A recursive filter needs the discrete-time version: given <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">x_{t-1}</annotation></semantics></math></span></eq>, what is the
+distribution of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">x_t</annotation></semantics></math></span></eq> a time <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">\Delta t</annotation></semantics></math></span></eq> later? As a linear system:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>˙</mo></mover><mi>t</mi></msub><mo>=</mo><mi>F</mi><msub><mi>x</mi><mi>t</mi></msub><mo>+</mo><mi>G</mi><msub><mi>z</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="2em"/><mi>F</mi><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mo>−</mo><mi>ρ</mi></mrow></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mo separator="true">,</mo><mspace width="2em"/><mi>G</mi><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\dot x_t = F x_t + G z_t, \qquad
+F = \begin{bmatrix} 0 &amp; 1 \\ 0 &amp; -\rho \end{bmatrix}, \qquad
+G = \begin{bmatrix} 0 \\ 1 \end{bmatrix}.
+</annotation></semantics></math></span></div><p>The deterministic part of the solution is the matrix exponential
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">Φ</mi><mrow><mi>t</mi><mo separator="true">,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>=</mo><msup><mi>e</mi><mrow><mi>F</mi><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msup></mrow><annotation encoding="application/x-tex">\Phi_{t,t-1} = e^{F\Delta t}</annotation></semantics></math></span></eq>, which is easy to compute by hand. <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi></mrow><annotation encoding="application/x-tex">F</annotation></semantics></math></span></eq> has eigenvalues
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn></mrow><annotation encoding="application/x-tex">0</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mi>ρ</mi></mrow><annotation encoding="application/x-tex">-\rho</annotation></semantics></math></span></eq> (its characteristic polynomial is <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo stretchy="false">(</mo><mi>λ</mi><mo>+</mo><mi>ρ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\lambda(\lambda+\rho)</annotation></semantics></math></span></eq>) with
+eigenvectors <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>1</mn><mo separator="true">,</mo><mn>0</mn><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><annotation encoding="application/x-tex">(1,0)^T</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>1</mn><mo separator="true">,</mo><mo>−</mo><mi>ρ</mi><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><annotation encoding="application/x-tex">(1,-\rho)^T</annotation></semantics></math></span></eq>. So <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>=</mo><mi>V</mi><mi>D</mi><msup><mi>V</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">F = V D V^{-1}</annotation></semantics></math></span></eq> with
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mo>−</mo><mi>ρ</mi></mrow></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow></mrow><annotation encoding="application/x-tex">V = \begin{bmatrix}1&amp;1\\0&amp;-\rho\end{bmatrix}</annotation></semantics></math></span></eq>, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>=</mo><mi mathvariant="normal">diag</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mo>−</mo><mi>ρ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">D=\operatorname{diag}(0,-\rho)</annotation></semantics></math></span></eq>,
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>V</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mn>1</mn><mi mathvariant="normal">/</mi><mi>ρ</mi></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mo>−</mo><mn>1</mn><mi mathvariant="normal">/</mi><mi>ρ</mi></mrow></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow></mrow><annotation encoding="application/x-tex">V^{-1} = \begin{bmatrix}1&amp;1/\rho\\0&amp;-1/\rho\end{bmatrix}</annotation></semantics></math></span></eq>, and</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mi>e</mi><mrow><mi>F</mi><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msup><mo>=</mo><mi>V</mi><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><msup><mi>e</mi><mrow><mo>−</mo><mi>ρ</mi><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msup></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><msup><mi>V</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>=</mo><mrow><mo fence="true">[</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>τ</mi><mrow><mo fence="true">(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo fence="true">)</mo></mrow></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup></mstyle></mtd></mtr></mtable><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+e^{F\Delta t} = V\begin{bmatrix}1&amp;0\\0&amp;e^{-\rho\Delta t}\end{bmatrix}V^{-1}
+= \begin{bmatrix} 1 &amp; \tau\left(1-e^{-\Delta t/\tau}\right) \\[4pt] 0 &amp; e^{-\Delta t/\tau} \end{bmatrix}.
+</annotation></semantics></math></span></div><p>The first row says the new position is the old one plus the old velocity times an
+<em>effective</em> time step <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\tau(1-e^{-\Delta t/\tau})</annotation></semantics></math></span></eq>. For <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>≪</mo><mi>τ</mi></mrow><annotation encoding="application/x-tex">\Delta t \ll \tau</annotation></semantics></math></span></eq> this is
+close to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">\Delta t</annotation></semantics></math></span></eq>, so we get the familiar “position += velocity × time”. For
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>≫</mo><mi>τ</mi></mrow><annotation encoding="application/x-tex">\Delta t \gg \tau</annotation></semantics></math></span></eq> it saturates at <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq>: the velocity has long since decayed back
+to zero, so it can only contribute a limited amount however much time passes. The
+second row says the velocity decays exponentially between updates, until the next
+noise term perturbs it again.</p>
+<h3>The process noise</h3>
+<p>With only <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Φ</mi></mrow><annotation encoding="application/x-tex">\Phi</annotation></semantics></math></span></eq>, the state would decay deterministically to zero. The random
+perturbations come in through the process noise <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mi>t</mi></msub><mo>∼</mo><mi mathvariant="script">N</mi><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><msub><mi>Q</mi><msub><mi>d</mi><mi>t</mi></msub></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">d_t \sim \mathcal{N}(0, Q_{d_t})</annotation></semantics></math></span></eq>,
+so that <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>t</mi></msub><mo>=</mo><msub><mi mathvariant="normal">Φ</mi><mrow><mi>t</mi><mo separator="true">,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><msub><mi>x</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>d</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">x_t = \Phi_{t,t-1} x_{t-1} + d_t</annotation></semantics></math></span></eq>. Its covariance also follows from the OU
+process:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>Q</mi><msub><mi>d</mi><mi>t</mi></msub></msub><mo>=</mo><mfrac><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>v</mi><mn>2</mn></msubsup></mrow><mi>τ</mi></mfrac><msubsup><mo>∫</mo><mn>0</mn><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msubsup><msup><mi>e</mi><mrow><mi>F</mi><mi>s</mi></mrow></msup><mi>G</mi><msup><mi>G</mi><mi>T</mi></msup><msup><mrow><mo fence="true">(</mo><msup><mi>e</mi><mrow><mi>F</mi><mi>s</mi></mrow></msup><mo fence="true">)</mo></mrow><mi>T</mi></msup><mi>d</mi><mi>s</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+Q_{d_t} = \frac{2\sigma_v^2}{\tau} \int_0^{\Delta t} e^{Fs} G G^T \left(e^{Fs}\right)^T ds.
+</annotation></semantics></math></span></div><p><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi><mrow><mi>F</mi><mi>s</mi></mrow></msup><mi>G</mi></mrow><annotation encoding="application/x-tex">e^{Fs}G</annotation></semantics></math></span></eq> is the second column of the matrix above, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mrow><mo fence="true">(</mo><mi>τ</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mtext> </mtext><mi>u</mi><mo fence="true">)</mo></mrow><mi>T</mi></msup></mrow><annotation encoding="application/x-tex">c(s) = \left(\tau(1-u),\, u\right)^T</annotation></semantics></math></span></eq>
+with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>u</mi><mo>=</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>s</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup></mrow><annotation encoding="application/x-tex">u = e^{-s/\tau}</annotation></semantics></math></span></eq>, so each entry is an integral of a product of two components
+of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">c(s)</annotation></semantics></math></span></eq>. Factoring out <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>σ</mi><mi>v</mi><mn>2</mn></msubsup></mrow><annotation encoding="application/x-tex">\sigma_v^2</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>q</mi><mn>22</mn></msub><mo>=</mo><mfrac><mn>2</mn><mi>τ</mi></mfrac><msubsup><mo>∫</mo><mn>0</mn><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msubsup><msup><mi>u</mi><mn>2</mn></msup><mtext> </mtext><mi>d</mi><mi>s</mi><mo>=</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mn>2</mn><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+q_{22} = \frac{2}{\tau}\int_0^{\Delta t} u^2\, ds = 1-e^{-2\Delta t/\tau},
+</annotation></semantics></math></span></div><div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>q</mi><mn>21</mn></msub><mo>=</mo><mfrac><mn>2</mn><mi>τ</mi></mfrac><msubsup><mo>∫</mo><mn>0</mn><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msubsup><mi>τ</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>u</mi><mtext> </mtext><mi>d</mi><mi>s</mi><mo>=</mo><mi>τ</mi><msup><mrow><mo fence="true">(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo fence="true">)</mo></mrow><mn>2</mn></msup><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+q_{21} = \frac{2}{\tau}\int_0^{\Delta t} \tau(1-u)\,u\, ds = \tau\left(1-e^{-\Delta t/\tau}\right)^2,
+</annotation></semantics></math></span></div><div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>q</mi><mn>11</mn></msub><mo>=</mo><mfrac><mn>2</mn><mi>τ</mi></mfrac><msubsup><mo>∫</mo><mn>0</mn><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></msubsup><msup><mi>τ</mi><mn>2</mn></msup><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>u</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup><mtext> </mtext><mi>d</mi><mi>s</mi><mo>=</mo><mn>2</mn><mi>τ</mi><mrow><mo fence="true">[</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>−</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>3</mn><mn>2</mn></mfrac></mstyle><mi>τ</mi><mo>+</mo><mn>2</mn><mi>τ</mi><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo>−</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mi>τ</mi><msup><mi>e</mi><mrow><mo>−</mo><mn>2</mn><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+q_{11} = \frac{2}{\tau}\int_0^{\Delta t} \tau^2(1-u)^2\, ds
+= 2\tau\left[\Delta t - \tfrac{3}{2}\tau + 2\tau e^{-\Delta t/\tau} - \tfrac{1}{2}\tau e^{-2\Delta t/\tau}\right].
+</annotation></semantics></math></span></div><p>These match the expressions in the paper (which writes <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>21</mn></msub></mrow><annotation encoding="application/x-tex">q_{21}</annotation></semantics></math></span></eq> in the expanded form
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>τ</mi><mrow><mo fence="true">[</mo><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo>+</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mn>2</mn><mi mathvariant="normal">Δ</mi><mi>t</mi><mi mathvariant="normal">/</mi><mi>τ</mi></mrow></msup><mo stretchy="false">)</mo><mo fence="true">]</mo></mrow></mrow><annotation encoding="application/x-tex">2\tau\left[-e^{-\Delta t/\tau}+\tfrac{1}{2}(1+e^{-2\Delta t/\tau})\right]</annotation></semantics></math></span></eq>).</p>
+<h3>What <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\sigma_v</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq> do</h3>
+<p>With <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Φ</mi></mrow><annotation encoding="application/x-tex">\Phi</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mi>d</mi><mi>t</mi></msub></msub></mrow><annotation encoding="application/x-tex">Q_{d_t}</annotation></semantics></math></span></eq> explicit, simulating a trajectory is just running
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>t</mi></msub><mo>=</mo><mi mathvariant="normal">Φ</mi><msub><mi>x</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>d</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">x_t = \Phi x_{t-1} + d_t</annotation></semantics></math></span></eq> forward. Careful with units: <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\sigma_v</annotation></semantics></math></span></eq> is in mm/yr, but
+the time step is in days.</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">simulate</span>(<span class="hljs-params">sigma_v, tau, n_epochs=<span class="hljs-number">300</span>, dt=<span class="hljs-number">1.0</span>, rng=<span class="hljs-literal">None</span></span>):
+    <span class="hljs-comment"># sigma_v in mm/yr; tau and dt in days</span>
+    rng = rng <span class="hljs-keyword">or</span> np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>()
+    s = sigma_v / <span class="hljs-number">365.25</span>                      <span class="hljs-comment"># mm/day</span>
+    e1, e2 = np.<span class="hljs-title function_ invoke__">exp</span>(-dt / tau), np.<span class="hljs-title function_ invoke__">exp</span>(-<span class="hljs-number">2</span> * dt / tau)
+    Phi = np.<span class="hljs-title function_ invoke__">array</span>([[<span class="hljs-number">1.0</span>, tau * (<span class="hljs-number">1</span> - e1)],
+                    [<span class="hljs-number">0.0</span>, e1]])
+
+    q11 = <span class="hljs-number">2</span> * tau * (dt - <span class="hljs-number">1.5</span> * tau + <span class="hljs-number">2</span> * tau * e1 - <span class="hljs-number">0.5</span> * tau * e2)
+    q21 = tau * (<span class="hljs-number">1</span> - e1) ** <span class="hljs-number">2</span>
+    q22 = <span class="hljs-number">1</span> - e2
+    Qd = s**<span class="hljs-number">2</span> * np.<span class="hljs-title function_ invoke__">array</span>([[q11, q21], [q21, q22]])
+    L = np.<span class="hljs-property">linalg</span>.<span class="hljs-title function_ invoke__">cholesky</span>(Qd)
+
+    x = np.<span class="hljs-title function_ invoke__">zeros</span>((n_epochs, <span class="hljs-number">2</span>))               <span class="hljs-comment"># columns: position, velocity</span>
+    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, n_epochs):
+        x[k] = Phi @ x[k - <span class="hljs-number">1</span>] + L @ rng.<span class="hljs-title function_ invoke__">standard_normal</span>(<span class="hljs-number">2</span>)
+    <span class="hljs-keyword">return</span> x
+</code></pre></div>
+<p>Here are 25 realisations for three settings:</p>
+<figure class="wide"><img src="/img/insar-instantaneous-state-ou-smoothness.webp" alt="Simulated position paths for different smoothness settings" loading="lazy" decoding="async"><figcaption>Simulated position paths for different smoothness settings</figcaption></figure>
+<p>The first two panels have the same <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi><mo>=</mo><mn>150</mn></mrow><annotation encoding="application/x-tex">\tau = 150</annotation></semantics></math></span></eq> days, with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\sigma_v</annotation></semantics></math></span></eq> going from 1
+to 5 mm/yr: the paths are just as smooth, but the excursions get bigger. The last
+two have the same <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\sigma_v = 5</annotation></semantics></math></span></eq> mm/yr with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq> going from 150 down to 20 days:
+the paths get rougher, with more short-term wiggling, and the spread after 300 days
+is actually smaller. With a short memory, the velocity goes back to zero before a
+deviation has time to build up into a large displacement.</p>
+<h3>Putting it together: predict, then update</h3>
+<p>Now the two pieces combine into a Kalman filter. Before each new observation, push
+the previous estimate through the dynamics:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi mathvariant="normal">Φ</mi><mrow><mi>t</mi><mo separator="true">,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mtext> </mtext><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo separator="true">,</mo><mspace width="2em"/><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub><mo>=</mo><msub><mi mathvariant="normal">Φ</mi><mrow><mi>t</mi><mo separator="true">,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mtext> </mtext><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub><mtext> </mtext><msubsup><mi mathvariant="normal">Φ</mi><mrow><mi>t</mi><mo separator="true">,</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi>T</mi></msubsup><mo>+</mo><msub><mi>Q</mi><msub><mi>d</mi><mi>t</mi></msub></msub><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\hat x_{t|t-1} = \Phi_{t,t-1}\, \hat x_{t-1}, \qquad
+Q_{\hat x_{t|t-1}} = \Phi_{t,t-1}\, Q_{\hat x_{t-1}}\, \Phi_{t,t-1}^T + Q_{d_t}.
+</annotation></semantics></math></span></div><p>Then apply exactly the recursive least-squares update from before, with
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\hat x_{t|t-1}</annotation></semantics></math></span></eq> and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></msub></mrow><annotation encoding="application/x-tex">Q_{\hat x_{t|t-1}}</annotation></semantics></math></span></eq> playing the role of the pseudo-observation.
+Adding <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><msub><mi>d</mi><mi>t</mi></msub></msub></mrow><annotation encoding="application/x-tex">Q_{d_t}</annotation></semantics></math></span></eq> is what changes the behaviour: the estimate becomes a bit less
+certain at every step, so new observations always carry some weight and the filter
+can follow a real change.</p>
+<p>Compared with the batch approach, there’s no library of hypotheses and no discrete
+test any more. The state can always drift, continuously, at a rate controlled by
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>σ</mi><mi>v</mi></msub><mo separator="true">,</mo><mi>τ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(\sigma_v, \tau)</annotation></semantics></math></span></eq>. A tight constraint (small <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\sigma_v</annotation></semantics></math></span></eq>, large <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span></eq>) behaves almost
+like the old constant-velocity model. A loose one tracks real changes quickly, but
+also follows the noise more readily. Choosing <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>σ</mi><mi>v</mi></msub><mo separator="true">,</mo><mi>τ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(\sigma_v, \tau)</annotation></semantics></math></span></eq> does roughly the job
+that choosing which columns to test did before, just continuously instead of
+discretely.</p>
+<h2 id="connecting-the-state-to-the-wrapped-phase">Connecting the state to the wrapped phase</h2>
+<p>So far everything has been about the hidden state. What we observe at each epoch is a
+wrapped phase, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>φ</mi><mi>t</mi></msub><mo>=</mo><mi mathvariant="script">W</mi><mo stretchy="false">{</mo><msub><mi>ϕ</mi><mi>t</mi></msub><mo stretchy="false">}</mo></mrow><annotation encoding="application/x-tex">\varphi_t = \mathcal{W}\{\phi_t\}</annotation></semantics></math></span></eq>, where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\phi_t</annotation></semantics></math></span></eq> is the absolute
+phase and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="script">W</mi></mrow><annotation encoding="application/x-tex">\mathcal{W}</annotation></semantics></math></span></eq> wraps into <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mo>−</mo><mi>π</mi><mo separator="true">,</mo><mi>π</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">(-\pi, \pi]</annotation></semantics></math></span></eq>. The observation matrix <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">A_t</annotation></semantics></math></span></eq> maps
+the state to phase, essentially a factor <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>π</mi><mi mathvariant="normal">/</mi><mi>λ</mi></mrow><annotation encoding="application/x-tex">4\pi/\lambda</annotation></semantics></math></span></eq> on the position (plus the
+nuisance terms I left out). The update needs the absolute phase, so we’re back to
+unwrapping.</p>
+<h3>The predicted residual</h3>
+<p>When <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>φ</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\varphi_t</annotation></semantics></math></span></eq> arrives we already have a prediction, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_t\hat x_{t|t-1}</annotation></semantics></math></span></eq>. Define the
+<strong>predicted residual</strong> as the difference between the true absolute phase and that
+prediction:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>ϕ</mi><mi>t</mi></msub><mo>=</mo><msub><mi>ϕ</mi><mi>t</mi></msub><mo>−</mo><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\Delta\phi_t = \phi_t - A_t\hat x_{t|t-1}.
+</annotation></semantics></math></span></div><p>If the state really is as smooth as <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>σ</mi><mi>v</mi></msub><mo separator="true">,</mo><mi>τ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(\sigma_v, \tau)</annotation></semantics></math></span></eq> says, this should be small.
+We can’t compute it directly, since we only see <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>φ</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\varphi_t</annotation></semantics></math></span></eq>. The <strong>minimum gradient
+assumption</strong> says that</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">∣</mi><mi mathvariant="normal">Δ</mi><msub><mi>ϕ</mi><mi>t</mi></msub><mi mathvariant="normal">∣</mi><mo>&lt;</mo><mi>π</mi><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+|\Delta\phi_t| &lt; \pi,
+</annotation></semantics></math></span></div><p>meaning the prediction is never off by more than half a cycle. If that holds,
+wrapping the observed mismatch gives back the true one, because wrapping only
+changes numbers outside <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mo>−</mo><mi>π</mi><mo separator="true">,</mo><mi>π</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">(-\pi, \pi]</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>ϕ</mi><mi>t</mi></msub><mo>=</mo><mi mathvariant="script">W</mi><mo stretchy="false">{</mo><msub><mi>φ</mi><mi>t</mi></msub><mo>−</mo><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false">}</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\Delta\phi_t = \mathcal{W}\{\varphi_t - A_t\hat x_{t|t-1}\}.
+</annotation></semantics></math></span></div><p>The absolute phase is then <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>t</mi></msub><mo>=</mo><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi mathvariant="normal">Δ</mi><msub><mi>ϕ</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">\phi_t = A_t\hat x_{t|t-1} + \Delta\phi_t</annotation></semantics></math></span></eq>. There’s no
+combinatorial search and no separate test: unwrapping falls out of having a good
+prediction. That’s why it’s called <strong>implicit unwrapping</strong>.</p>
+<h3>When it works and when it doesn’t</h3>
+<p>Half a cycle in phase is a quarter of a wavelength in line-of-sight displacement,
+about 14 mm for Sentinel-1. If the unpredicted motion since the last epoch stays
+below that, wrapping costs nothing:</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+wavelength = <span class="hljs-number">55.5</span>  <span class="hljs-comment"># mm, C-band</span>
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">wrap_to_phase</span>(<span class="hljs-params">los_mm, wl=wavelength</span>):
+    <span class="hljs-comment"># two-way path: one cycle = wl/2 of line-of-sight displacement</span>
+    <span class="hljs-keyword">return</span> np.<span class="hljs-title function_ invoke__">angle</span>(np.<span class="hljs-title function_ invoke__">exp</span>(<span class="hljs-number">1j</span> * <span class="hljs-number">4</span> * np.<span class="hljs-property">pi</span> * los_mm / wl))
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">recover_mm</span>(<span class="hljs-params">wrapped_phase, wl=wavelength</span>):
+    <span class="hljs-keyword">return</span> wrapped_phase * wl / (<span class="hljs-number">4</span> * np.<span class="hljs-property">pi</span>)
+
+gap = <span class="hljs-number">8.0</span>  <span class="hljs-comment"># mm, below wavelength/4 = 13.9 mm</span>
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;true: <span class="hljs-subst">{gap}</span> mm, recovered: <span class="hljs-subst">{recover_mm(wrap_to_phase(gap)):<span class="hljs-number">.2</span>f}</span> mm&quot;</span>)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash"><span class="hljs-literal">true</span>: 8.0 mm, recovered: 8.00 mm
+</code></pre></div>
+<p>If it’s larger, wrapping silently drops a whole cycle:</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python">gap = <span class="hljs-number">20.0</span>  <span class="hljs-comment"># mm, above wavelength/4</span>
+rec = recover_mm(wrap_to_phase(gap))
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;true: <span class="hljs-subst">{gap}</span> mm, recovered: <span class="hljs-subst">{rec:<span class="hljs-number">.2</span>f}</span> mm, error: <span class="hljs-subst">{rec - gap:<span class="hljs-number">.2</span>f}</span> mm&quot;</span>)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash"><span class="hljs-literal">true</span>: 20.0 mm, recovered: <span class="hljs-attr">-7</span>.75 mm, error: <span class="hljs-attr">-27</span>.75 mm
+</code></pre></div>
+<p>The error is exactly <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mi mathvariant="normal">/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">\lambda/2</annotation></semantics></math></span></eq>, the signature of a missed cycle. And nothing flags
+it. In the batch approach a cycle slip at least had to win a hypothesis test; here
+the filter simply accepts the wrong absolute phase and carries on, off by a full
+cycle until later observations happen to pull it back, if they ever do.</p>
+<h3>Smoothness is also the unwrapping constraint</h3>
+<p>This is where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><msub><mi>σ</mi><mi>v</mi></msub><mo separator="true">,</mo><mi>τ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(\sigma_v, \tau)</annotation></semantics></math></span></eq> come back. They aren’t only a prior on how fast the
+point moves: they also determine how good the prediction <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>t</mi></msub><msub><mover accent="true"><mi>x</mi><mo>^</mo></mover><mrow><mi>t</mi><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_t\hat x_{t|t-1}</annotation></semantics></math></span></eq> is, and
+so how likely the minimum gradient assumption is to hold. A tight constraint gives
+confident, conservative predictions, which makes unwrapping safer, but the filter
+then reacts slowly to a real, sudden displacement, and may even mistake it for a
+cycle slip. A loose constraint follows real jumps more readily, but it’s also more
+likely to mistake noise for motion. So the trade-off between smoothness and
+responsiveness from the previous section has a second dimension: unwrapping safety.</p>
+<p>The paper is upfront that this is still a weak spot. Discontinuities and outliers
+beyond the assumption’s reach can only be spotted informally, by inspecting the
+predicted residuals afterwards. Handling them with proper statistical tests, in the
+spirit of DIA, is left as future work.</p>
+<p>One more detail: the filter needs a starting point. The first batch of epochs is
+processed differently, resolving the integer ambiguities explicitly with integer
+least squares and the LAMBDA method, a search over a lattice of integer candidates.
+Only after that does the recursive filter take over with implicit unwrapping.</p>
+<h2 id="three-ways-of-unwrapping">Three ways of unwrapping</h2>
+<p>Looking back, the series has dealt with unwrapping three times, each time
+differently:</p>
+<ul>
+<li>In the <a href="/blog/insar-from-scratch/">first post</a> it was a combinatorial problem on a
+single interferogram: how many cycles to add at each pixel.</li>
+<li>In the <a href="/blog/insar-model-selection/">second post</a> it was one hypothesis among many:
+a jump of size <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mi mathvariant="normal">/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">\lambda/2</annotation></semantics></math></span></eq>, tested with the same machinery as a seasonal term, and
+corrected only if it wins.</li>
+<li>Here it’s an assumption built into the update itself, with no test at all. It’s
+cheap and fits naturally into a real-time filter, but it fails silently when the
+prediction is off by more than half a cycle.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>Wang, Y., Brouwer, W. S., van Leijen, F. J., &amp; Hanssen, R. F. (2026).
+Instantaneous state InSAR: Estimation and prediction for near real-time
+displacement monitoring. <em>IEEE Transactions on Geoscience and Remote Sensing</em>, 64,
+5206214. <a href="https://doi.org/10.1109/TGRS.2026.3681072">https://doi.org/10.1109/TGRS.2026.3681072</a></li>
+<li>Kalman, R. E. (1960). A new approach to linear filtering and prediction problems.
+<em>Transactions of the ASME, Journal of Basic Engineering</em>, 82(1), 35-45.</li>
+<li>Teunissen, P. J. G. (2024). <em>Dynamic Data Processing: Recursive Least-Squares</em>
+(2nd ed.). TU Delft Open Publishing.</li>
+<li>Uhlenbeck, G. E., &amp; Ornstein, L. S. (1930). On the theory of the Brownian motion.
+<em>Physical Review</em>, 36, 823-841. <a href="https://doi.org/10.1103/PhysRev.36.823">https://doi.org/10.1103/PhysRev.36.823</a></li>
+<li>Kampes, B. M., &amp; Hanssen, R. F. (2004). Ambiguity resolution for permanent
+scatterer interferometry. <em>IEEE Transactions on Geoscience and Remote Sensing</em>,
+42(11), 2446-2453. <a href="https://doi.org/10.1109/TGRS.2004.835294">https://doi.org/10.1109/TGRS.2004.835294</a></li>
+<li>Teunissen, P. J. G. (1995). The least-squares ambiguity decorrelation adjustment:
+A method for fast GPS integer ambiguity estimation. <em>Journal of Geodesy</em>, 70(1-2),
+65-82. <a href="https://doi.org/10.1007/BF00863419">https://doi.org/10.1007/BF00863419</a></li>
+</ul>
+<p><strong>Previous:</strong> <a href="/blog/insar-model-selection/">InSAR from Scratch (II): Choosing a Deformation Model with Hypothesis
+Tests</a>.</p>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

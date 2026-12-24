@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InSAR from Scratch (I): What a Radar Interferometer Actually Measures · Javier Sempere</title>
+<meta name="description" content="First of three posts on probabilistic InSAR: what a radar interferometer measures, from SAR geometry to the phase of an interferogram.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/insar-from-scratch/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="InSAR from Scratch (I): What a Radar Interferometer Actually Measures">
+<meta property="og:description" content="First of three posts on probabilistic InSAR: what a radar interferometer measures, from SAR geometry to the phase of an interferogram.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/insar-from-scratch/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"InSAR from Scratch (I): What a Radar Interferometer Actually Measures","description":"First of three posts on probabilistic InSAR: what a radar interferometer measures, from SAR geometry to the phase of an interferogram.","datePublished":"2026-06-12","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"insar"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 12 June 2026 · 6 min read</span></p>
+    <h1 class="title">InSAR from Scratch (I): What a Radar Interferometer Actually Measures</h1>
+    <p class="stand">First of three posts on probabilistic InSAR: what a radar interferometer measures, from SAR geometry to the phase of an interferogram.</p>
+    
+  </header>
+  <div class="prose">
+<p>This is the first of three posts on <strong>probabilistic InSAR</strong>. The idea behind the
+series is to treat radar interferometry as a statistical estimation problem: we get
+noisy, wrapped, spatially correlated observations, and we want to pull out the
+ground motion hidden in them. Before getting to any of the statistics, though, I want
+to pin down what an interferometer actually measures. That’s all this post is about.</p>
+<h2 id="sar-is-not-an-optical-camera">SAR is not an optical camera</h2>
+<p>A SAR (<em>Synthetic Aperture Radar</em>) satellite doesn’t passively record reflected
+sunlight. It sends microwave pulses towards the ground and listens for the echo
+(the backscatter). For every ground point it gets two numbers:</p>
+<ul>
+<li><strong>Amplitude</strong>: how much energy came back. This depends on the roughness and
+material of whatever the pulse hit.</li>
+<li><strong>Phase</strong>: the position within the wave cycle at which the echo arrived, a value
+in <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">[</mo><mn>0</mn><mo separator="true">,</mo><mn>2</mn><mi>π</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">[0, 2\pi)</annotation></semantics></math></span></eq>.</li>
+</ul>
+<p>The phase is the interesting part, because it depends on the <strong>distance</strong> the wave
+travelled, and it’s sensitive to fractions of a wavelength. With a wavelength of a
+few centimetres, that means millimetre-level sensitivity, even though each pixel is
+several metres across.<label for="sn-1" class="sn-num" aria-label="Show note 1"></label><input type="checkbox" id="sn-1" class="mt"><span class="sidenote">For Sentinel-1’s 5.55 cm wavelength, half a wavelength of motion along the line of sight, about 2.8 mm, is enough to shift the phase by a full <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq> cycle.</span></p>
+<h2 id="from-one-image-to-an-interferogram">From one image to an interferogram</h2>
+<aside class="marginnote">
+<figure class="wide"><img src="/covers/insar-from-scratch-poster.webp" alt="Concentric bands of dots, one cycle per ring" loading="lazy" decoding="async"><figcaption>Fringes: every ring is one full <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq> phase cycle.</figcaption></figure>
+</aside>
+<p>On its own, a single SAR image tells you almost nothing about distance. The phase is
+only known modulo <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq>, and there’s no way of knowing how many full cycles fit
+along the path. The trick is to work with differences: take two images of the same
+area, acquired at different times (or from slightly different positions), and
+subtract their phases pixel by pixel. The result is an <strong>interferogram</strong>.</p>
+<p>If nothing changed between the two acquisitions, the phase difference should be
+more or less constant, apart from effects of the orbital geometry. If the ground
+moved along the satellite’s viewing direction (the <em>line of sight</em>, LOS) in between,
+that movement shows up in the phase difference.</p>
+<figure class="wide"><img src="/img/insar-from-scratch-insar-geometry.webp" alt="InSAR acquisition geometry" loading="lazy" decoding="async"><figcaption>InSAR acquisition geometry</figcaption></figure>
+<h2 id="what-s-inside-the-interferometric-phase">What’s inside the interferometric phase</h2>
+<p>Unfortunately the phase of an interferogram isn’t just deformation. Several physical
+effects get added together into the same number, which we then only see modulo
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>ϕ</mi><mo>=</mo><msub><mi>ϕ</mi><mtext>topo</mtext></msub><mo>+</mo><msub><mi>ϕ</mi><mtext>defo</mtext></msub><mo>+</mo><msub><mi>ϕ</mi><mtext>atm</mtext></msub><mo>+</mo><msub><mi>ϕ</mi><mtext>orb</mtext></msub><mo>+</mo><msub><mi>ϕ</mi><mtext>noise</mtext></msub></mrow><annotation encoding="application/x-tex">
+\phi = \phi_{\text{topo}} + \phi_{\text{defo}} + \phi_{\text{atm}} + \phi_{\text{orb}} + \phi_{\text{noise}}
+</annotation></semantics></math></span></div><ul>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>topo</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{topo}}</annotation></semantics></math></span></eq>: topography, or more precisely, the height difference between
+the real surface and the reference elevation model used in processing.</li>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>defo</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{defo}}</annotation></semantics></math></span></eq>: what we’re after, the ground motion projected onto the line
+of sight.</li>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>atm</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{atm}}</annotation></semantics></math></span></eq>: the delay picked up while crossing the atmosphere (mostly
+because of water vapour). It changes from one acquisition to the next and has
+nothing to do with the ground.</li>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>orb</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{orb}}</annotation></semantics></math></span></eq>: leftover errors in the satellite orbits.</li>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>noise</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{noise}}</annotation></semantics></math></span></eq>: thermal noise in the instrument, plus decorrelation, which
+happens when the target itself changes between acquisitions and the two phases are
+no longer comparable.</li>
+</ul>
+<p>Pulling these terms apart is basically what InSAR processing is. Stated like this,
+the problem is clearly ill-posed: one observed number per pixel, five unknown
+contributions. You only get a unique answer by adding assumptions about how each
+term behaves, for example that deformation is smooth in time, or that the atmosphere
+has a particular spatial structure.</p>
+<h3>The topographic term</h3>
+<p><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mtext>topo</mtext></msub></mrow><annotation encoding="application/x-tex">\phi_{\text{topo}}</annotation></semantics></math></span></eq> is the one term with a clean closed form, so it’s a nice one to
+simulate. To first order, a point at height <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>h</mi></mrow><annotation encoding="application/x-tex">h</annotation></semantics></math></span></eq> above the reference surface produces</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>ϕ</mi><mtext>topo</mtext></msub><mo>≈</mo><mfrac><mrow><mn>4</mn><mi>π</mi></mrow><mi>λ</mi></mfrac><mfrac><msub><mi>B</mi><mo lspace="0em" rspace="0em">⊥</mo></msub><mrow><mi>R</mi><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow></mfrac><mtext> </mtext><mi>h</mi><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+\phi_{\text{topo}} \approx \frac{4\pi}{\lambda} \frac{B_{\perp}}{R \sin\theta}\, h,
+</annotation></semantics></math></span></div><p>where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi></mrow><annotation encoding="application/x-tex">\lambda</annotation></semantics></math></span></eq> is the radar wavelength, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi></mrow><annotation encoding="application/x-tex">R</annotation></semantics></math></span></eq> the slant range, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi></mrow><annotation encoding="application/x-tex">\theta</annotation></semantics></math></span></eq> the incidence
+angle and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mo lspace="0em" rspace="0em">⊥</mo></msub></mrow><annotation encoding="application/x-tex">B_{\perp}</annotation></semantics></math></span></eq> the perpendicular baseline (the component of the distance
+between the two satellite positions that is perpendicular to the line of sight).
+Since we only see this modulo <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq>, there is a height change that takes the phase
+through exactly one cycle, called the <strong>height of ambiguity</strong>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>h</mi><mrow><mn>2</mn><mi>π</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi>λ</mi><mi>R</mi><mi>sin</mi><mo>⁡</mo><mi>θ</mi></mrow><mrow><mn>2</mn><msub><mi>B</mi><mo lspace="0em" rspace="0em">⊥</mo></msub></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+h_{2\pi} = \frac{\lambda R \sin\theta}{2 B_{\perp}}.
+</annotation></semantics></math></span></div><p>For Sentinel-1 (<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>=</mo><mn>5.55</mn><mtext> </mtext><mtext>cm</mtext></mrow><annotation encoding="application/x-tex">\lambda = 5.55\,\text{cm}</annotation></semantics></math></span></eq>, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>≈</mo><mn>850</mn><mtext> </mtext><mtext>km</mtext></mrow><annotation encoding="application/x-tex">R \approx 850\,\text{km}</annotation></semantics></math></span></eq>,
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>≈</mo><mn>35</mn><mi mathvariant="normal">°</mi></mrow><annotation encoding="application/x-tex">\theta \approx 35°</annotation></semantics></math></span></eq>) and a baseline of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mo lspace="0em" rspace="0em">⊥</mo></msub><mo>=</mo><mn>100</mn><mtext> </mtext><mtext>m</mtext></mrow><annotation encoding="application/x-tex">B_{\perp} = 100\,\text{m}</annotation></semantics></math></span></eq>, this comes out at
+about 135 m per fringe. To see what that looks like, we can make up a DEM, apply the
+formula and wrap the result into <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mo>−</mo><mi>π</mi><mo separator="true">,</mo><mi>π</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">(-\pi, \pi]</annotation></semantics></math></span></eq> with <code>np.angle(np.exp(1j * phase))</code>.
+That’s what a real interferogram looks like before unwrapping.</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">import</span> matplotlib.pyplot <span class="hljs-keyword">as</span> plt
+
+rng = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>(<span class="hljs-number">0</span>)
+
+<span class="hljs-comment"># a synthetic &quot;volcano&quot; DEM</span>
+n = <span class="hljs-number">300</span>
+x = np.<span class="hljs-title function_ invoke__">linspace</span>(-<span class="hljs-number">5000</span>, <span class="hljs-number">5000</span>, n)  <span class="hljs-comment"># metres</span>
+y = np.<span class="hljs-title function_ invoke__">linspace</span>(-<span class="hljs-number">5000</span>, <span class="hljs-number">5000</span>, n)
+X, Y = np.<span class="hljs-title function_ invoke__">meshgrid</span>(x, y)
+r = np.<span class="hljs-title function_ invoke__">sqrt</span>(X**<span class="hljs-number">2</span> + Y**<span class="hljs-number">2</span>)
+
+cone = <span class="hljs-number">1200</span> * np.<span class="hljs-title function_ invoke__">exp</span>(-(r / <span class="hljs-number">2000</span>) ** <span class="hljs-number">1.5</span>)
+ripples = <span class="hljs-number">40</span> * np.<span class="hljs-title function_ invoke__">sin</span>(r / <span class="hljs-number">250</span>) * np.<span class="hljs-title function_ invoke__">exp</span>(-r / <span class="hljs-number">4000</span>)
+dem = cone + ripples
+
+<span class="hljs-comment"># Sentinel-1-like acquisition geometry</span>
+wavelength = <span class="hljs-number">0.0555</span>     <span class="hljs-comment"># m, C-band</span>
+R = <span class="hljs-number">850_000</span>             <span class="hljs-comment"># m, slant range</span>
+theta = np.<span class="hljs-title function_ invoke__">deg2rad</span>(<span class="hljs-number">35</span>)  <span class="hljs-comment"># incidence angle</span>
+B_perp = <span class="hljs-number">100</span>            <span class="hljs-comment"># m, perpendicular baseline</span>
+
+k = <span class="hljs-number">4</span> * np.<span class="hljs-property">pi</span> * B_perp / (wavelength * R * np.<span class="hljs-title function_ invoke__">sin</span>(theta))
+phase_topo = k * dem
+
+h_amb = <span class="hljs-number">2</span> * np.<span class="hljs-property">pi</span> / k
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;ambiguity height: <span class="hljs-subst">{h_amb:<span class="hljs-number">.1</span>f}</span> m&quot;</span>)
+
+noise = rng.<span class="hljs-title function_ invoke__">normal</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0.15</span>, dem.<span class="hljs-property">shape</span>)  <span class="hljs-comment"># decorrelation-like phase noise</span>
+wrapped = np.<span class="hljs-title function_ invoke__">angle</span>(np.<span class="hljs-title function_ invoke__">exp</span>(<span class="hljs-number">1j</span> * (phase_topo + noise)))
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">ambiguity height: 135.3 m
+</code></pre></div>
+<figure class="wide"><img src="/img/insar-from-scratch-wrapped-interferogram.webp" alt="Synthetic DEM and its wrapped interferometric phase" loading="lazy" decoding="async"><figcaption>Synthetic DEM and its wrapped interferometric phase</figcaption></figure>
+<p>Every ring around the peak is one full cycle, so one step of roughly 135 m in
+height. A 1200 m cone gives about nine rings, which is what you see in the figure.
+It also shows the next problem nicely: the colour of a pixel tells you where you are
+within a cycle, but not which ring you’re on, and so not the actual height.</p>
+<h2 id="phase-unwrapping">Phase unwrapping</h2>
+<p>Because we only observe the phase modulo <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq>, getting back a continuous signal
+means deciding how many whole cycles to add at each pixel. This is <strong>phase
+unwrapping</strong>, and it’s a hard combinatorial problem in its own right, especially
+where the data are noisy or decorrelated. When unwrapping goes wrong, it leaves a
+recognisable trace: jumps of exactly one cycle, which in terms of line-of-sight
+displacement is <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mi mathvariant="normal">/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">\lambda/2</annotation></semantics></math></span></eq> (the wave travels the path twice, there and back). For
+Sentinel-1 that’s about 2.8 cm.</p>
+<h2 id="from-a-pair-of-images-to-a-time-series">From a pair of images to a time series</h2>
+<p>One interferogram gives you relative motion between two dates. What we usually care
+about is how a point behaves over months or years. For that we use a stack of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi></mrow><annotation encoding="application/x-tex">N</annotation></semantics></math></span></eq>
+images of the same area (same satellite, similar geometry) and build a phase time
+series for each pixel, relative to one reference image and one reference point that
+we assume, with some caveats, doesn’t move.</p>
+<p>At this point it already looks a lot like statistics: for each point we have a noisy
+vector of observations over time, and we want to estimate a few kinematic
+parameters from it (a velocity, maybe a jump, maybe a seasonal cycle). That is
+exactly where the next post starts.</p>
+<h2 id="persistent-and-distributed-scatterers">Persistent and distributed scatterers</h2>
+<p>Not every pixel is worth using. A pixel covers several metres on each side, and its
+phase is the combined echo of lots of small scatterers inside it: part of a roof, a
+rock, an antenna. If those scatterers rearrange between acquisitions (vegetation
+moving in the wind, water, ploughed soil), the phase stops being comparable over
+time. This is <strong>temporal decorrelation</strong>, and a pixel affected by it is useless for
+time-series analysis.</p>
+<p>There are two classic ways around this:</p>
+<ul>
+<li><strong>Persistent Scatterers (PS)</strong>: pixels dominated by one strong, stable reflector,
+like a metal structure, the corner of a building or bare rock. Their phase stays
+reliable because the object itself doesn’t change.</li>
+<li><strong>Distributed Scatterers (DS)</strong>: groups of neighbouring pixels with similar
+statistics (fields, natural terrain). Each one is noisy, but averaging them gives
+a usable phase.</li>
+</ul>
+<p>With this vocabulary (interferogram, phase components, unwrapping, PS/DS, time
+series) we’re ready for the statistical model behind all of it.</p>
+<h2 id="references">References</h2>
+<ul>
+<li>Bamler, R. &amp; Hartl, P. (1998). Synthetic aperture radar interferometry. <em>Inverse
+Problems</em>, 14(4), R1-R54. <a href="https://doi.org/10.1088/0266-5611/14/4/001">https://doi.org/10.1088/0266-5611/14/4/001</a></li>
+<li>Hanssen, R. F. (2001). <em>Radar Interferometry: Data Interpretation and Error
+Analysis</em>. Springer.</li>
+<li>Ferretti, A., Prati, C., &amp; Rocca, F. (2001). Permanent scatterers in SAR
+interferometry. <em>IEEE Transactions on Geoscience and Remote Sensing</em>, 39(1), 8-20.
+<a href="https://doi.org/10.1109/36.898661">https://doi.org/10.1109/36.898661</a></li>
+</ul>
+<p><strong>Next:</strong> <a href="/blog/insar-model-selection/">InSAR from Scratch (II): Choosing a Deformation Model with Hypothesis
+Tests</a>.</p>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

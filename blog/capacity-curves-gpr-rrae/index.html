@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting capacity curves of masonry aggregates with PCA + GPR and a Rank Reduction Autoencoder · Javier Sempere</title>
+<meta name="description" content="A walkthrough of the machine learning part of a paper on seismic capacity curves of attached masonry houses: PCA with Gaussian processes versus a Rank Reduction Autoencoder.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/capacity-curves-gpr-rrae/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="Predicting capacity curves of masonry aggregates with PCA + GPR and a Rank Reduction Autoencoder">
+<meta property="og:description" content="A walkthrough of the machine learning part of a paper on seismic capacity curves of attached masonry houses: PCA with Gaussian processes versus a Rank Reduction Autoencoder.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/capacity-curves-gpr-rrae/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Predicting capacity curves of masonry aggregates with PCA + GPR and a Rank Reduction Autoencoder","description":"A walkthrough of the machine learning part of a paper on seismic capacity curves of attached masonry houses: PCA with Gaussian processes versus a Rank Reduction Autoencoder.","datePublished":"2026-12-23","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"ml, math"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 23 December 2026 · 9 min read</span></p>
+    <h1 class="title">Predicting capacity curves of masonry aggregates with PCA + GPR and a Rank Reduction Autoencoder</h1>
+    <p class="stand">A walkthrough of the machine learning part of a paper on seismic capacity curves of attached masonry houses: PCA with Gaussian processes versus a Rank Reduction Autoencoder.</p>
+    <ol class="toc" aria-label="Contents"><li><a href="#the-problem-houses-that-lean-on-each-other">The problem: houses that lean on each other</a></li><li><a href="#the-trick-both-models-share-curves-live-in-a-small-space">The trick both models share: curves live in a small space</a></li><li><a href="#model-1-one-gaussian-process-per-score">Model 1: one Gaussian process per score</a></li><li><a href="#model-2-a-rank-reduction-autoencoder">Model 2: a Rank Reduction Autoencoder</a></li><li><a href="#how-well-do-they-work">How well do they work?</a></li><li><a href="#which-one-would-i-use">Which one would I use?</a></li><li><a href="#where-i-would-go-next">Where I would go next</a></li></ol>
+  </header>
+  <div class="prose">
+<p>I collaborate with a research group at the Universidad Politécnica de Madrid and I did the machine learning part of a structural engineering paper led by Rodrigo Hermosilla-Osorio. It is currently under review at the <em>Journal of Building Engineering</em>, we will soon share the code and the full paper. What I can do now is explain briefly my part of the article: how we turned a very expensive simulation into a model that answers in a third of a millisecond.</p>
+<p>The structural modelling, the 1206 reference curves and the engineering interpretation are the work of my co-authors. The numbers below come from the submitted manuscript and could change during review. The figures are mine: they are redrawn from those numbers, or built from synthetic toy data, not taken from the paper. We will publish everything in the future.</p>
+<h2 id="the-problem-houses-that-lean-on-each-other">The problem: houses that lean on each other</h2>
+<p>In many towns, houses are built wall to wall. During an earthquake, a house in the middle of a row doesn’t behave like a house standing alone, because its neighbours push and restrain it. The way engineers summarise how a building resists a lateral load is its <strong>capacity curve</strong>: you push the structure sideways with a growing displacement and record the <strong>base shear</strong> (the total horizontal force at the foundation) as a function of the <strong>roof displacement</strong>. The curve rises, reaches a peak, and then softens as walls crack and crush.</p>
+<p>The paper studies rows of three partially grouted reinforced masonry houses. The inputs that change from one configuration to another are:</p>
+<ul>
+<li>the number of storeys (1 to 3) and the storey height (2.5, 3.0 or 3.5 m);</li>
+<li>the position of the house in the row (left, centre, right);</li>
+<li>the quality of the masonry (two calibrated materials);</li>
+<li>the type of contact with each neighbour (none, slab to slab, wall to slab) and the height difference with it.</li>
+</ul>
+<p>Together with the same attributes of the neighbours, this gives a vector <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span></eq> of <strong>25 numbers</strong> per house. The output is the whole capacity curve, sampled at 200 points.</p>
+<p>The reference curves come from nonlinear finite element simulations in OpenSees. Each model has between 7,700 and 29,000 nodes and takes <strong>one to two hours</strong>. About 400 simulations gave 1206 curves, roughly three per simulation. That’s a lot of compute for a few hundred configurations, and far too slow if you want to cover a whole city with different building layouts.</p>
+<p>So the question is: can we learn the map <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>↦</mo><mtext>curve</mtext></mrow><annotation encoding="application/x-tex">x \mapsto \text{curve}</annotation></semantics></math></span></eq> from these 1206 examples, and trust it?</p>
+<figure class="wide"><img src="/img/capacity-curves-gpr-rrae-pipeline.svg" alt="Two models, same input and output" loading="lazy" decoding="async"><figcaption>Both models start from the 25 attributes and end at the same curve. The top branch regresses on PCA scores with Gaussian processes. The bottom branch predicts a latent code, projects it onto a low-rank basis and decodes it.</figcaption></figure>
+<h2 id="the-trick-both-models-share-curves-live-in-a-small-space">The trick both models share: curves live in a small space</h2>
+<p>A curve with 200 points is a vector in a space of a few hundred dimensions, but capacity curves are not arbitrary vectors. They all have the same anatomy: an elastic branch, a bend around yielding, a peak, a softening branch. Variation between houses is mostly <em>how high, how early, how steep</em>. That suggests the curves lie close to a low-dimensional subspace.</p>
+<p>That’s why I chose PCA. Stack the curves as rows of a matrix <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq>, centre it with the mean curve <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi></mrow><annotation encoding="application/x-tex">\mu</annotation></semantics></math></span></eq>, and take the SVD <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi><mo>−</mo><mi>μ</mi><mo>=</mo><mi>U</mi><mi mathvariant="normal">Σ</mi><msup><mi>V</mi><mi mathvariant="normal">⊤</mi></msup></mrow><annotation encoding="application/x-tex">Y - \mu = U \Sigma V^\top</annotation></semantics></math></span></eq>. The first <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi></mrow><annotation encoding="application/x-tex">k</annotation></semantics></math></span></eq> rows of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>V</mi><mi mathvariant="normal">⊤</mi></msup></mrow><annotation encoding="application/x-tex">V^\top</annotation></semantics></math></span></eq> are the directions of largest variation, and a curve <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq> is approximated by</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mi>y</mi><mo>^</mo></mover><mo>=</mo><mi>μ</mi><mo>+</mo><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mi>k</mi></munderover><msub><mi>z</mi><mi>j</mi></msub><msub><mi>v</mi><mi>j</mi></msub><mo separator="true">,</mo><mspace width="2em"/><msub><mi>z</mi><mi>j</mi></msub><mo>=</mo><msubsup><mi>v</mi><mi>j</mi><mi mathvariant="normal">⊤</mi></msubsup><mo stretchy="false">(</mo><mi>y</mi><mo>−</mo><mi>μ</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\hat y = \mu + \sum_{j=1}^{k} z_j v_j, \qquad z_j = v_j^\top (y - \mu).
+</annotation></semantics></math></span></div><p>On the real data, one component explains 62% of the variance of the curves, two explain 95%, and four explain 98.9%. So basically, with 2 components we already have most of the signal. The toy example below shows why: with synthetic curves of the same kind, one component gets the height roughly right but not the shape, and two already reproduce the peak and the softening slope.</p>
+<figure class="wide"><img src="/img/capacity-curves-gpr-rrae-pca-reconstruction.webp" alt="Synthetic capacity curves and their PCA reconstruction" loading="lazy" decoding="async"><figcaption>Left: 120 synthetic capacity curves, with one highlighted. Right: that curve rebuilt from 1, 2 and 4 principal components. Two components are already almost indistinguishable from the original.</figcaption></figure>
+<p>So instead of predicting 200 correlated outputs, we only need to predict a handful of numbers <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mn>1</mn></msub><mo separator="true">,</mo><mo>…</mo><mo separator="true">,</mo><msub><mi>z</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">z_1, \dots, z_k</annotation></semantics></math></span></eq>. How we predict them is where the two models differ.</p>
+<h2 id="model-1-one-gaussian-process-per-score">Model 1: one Gaussian process per score</h2>
+<p>The first model is the classical one. For each retained score <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">z_j</annotation></semantics></math></span></eq> we fit an independent <strong>Gaussian process regressor</strong> with a Matérn kernel, using the 25 attributes as inputs. To predict a new house, we evaluate each GP, which returns a mean <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>z</mi><mo>^</mo></mover><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">\hat z_j</annotation></semantics></math></span></eq> and a variance, and rebuild the curve with the formula above.</p>
+<p>I like this model for three reasons:</p>
+<ul>
+<li>It has very few hyperparameters. The only thing we vary is <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi></mrow><annotation encoding="application/x-tex">k</annotation></semantics></math></span></eq>, the number of components. We could also tweak the kernel, but we haven’t done it yet.</li>
+<li>Because PCA scores are uncorrelated, fitting one GP per score loses little compared with a multi-output GP, and it scales much better.</li>
+<li>A GP is Bayesian, so it gives a <strong>predictive variance for free</strong>. Propagating it through the basis gives an uncertainty band around each predicted curve.</li>
+</ul>
+<h2 id="model-2-a-rank-reduction-autoencoder">Model 2: a Rank Reduction Autoencoder</h2>
+<p>The second model follows the <strong>RRAE</strong> of Mounayer et al. (2024). If you have read my post on <a href="/blog/pca-lae/">PCA and linear autoencoders</a>, this is somewhat related (but with a non-linear approach): an autoencoder whose bottleneck is forced to have <em>low rank</em> with an SVD, instead of just being narrow.</p>
+<p>It has four parts sharing one latent space:</p>
+<ol>
+<li>an <strong>encoder</strong>, a small MLP that maps a curve to a latent code <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi></mrow><annotation encoding="application/x-tex">z</annotation></semantics></math></span></eq>;</li>
+<li>a <strong>rank-reduction step</strong>: collect the latent codes of a batch into a matrix, take its SVD, and project every code onto the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>k</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub></mrow><annotation encoding="application/x-tex">k_{max}</annotation></semantics></math></span></eq> leading singular directions, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>o</mi><mi>j</mi></mrow></msub><mo>=</mo><msub><mi>U</mi><mi>k</mi></msub><msubsup><mi>U</mi><mi>k</mi><mi mathvariant="normal">⊤</mi></msubsup><mi>z</mi></mrow><annotation encoding="application/x-tex">z_{proj} = U_k U_k^\top z</annotation></semantics></math></span></eq>;</li>
+<li>a <strong>decoder</strong> that maps the projected code back to a curve;</li>
+<li>a <strong>predictor</strong>, a second MLP with dropout that maps the 25 attributes <em>directly</em> to a latent code <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>e</mi><mi>d</mi></mrow></msub></mrow><annotation encoding="application/x-tex">z_{pred}</annotation></semantics></math></span></eq>.</li>
+</ol>
+<p>Training has two coupled paths. The curve path, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>→</mo><mi>z</mi><mo>→</mo><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>o</mi><mi>j</mi></mrow></msub><mo>→</mo><mover accent="true"><mi>y</mi><mo>^</mo></mover></mrow><annotation encoding="application/x-tex">y \to z \to z_{proj} \to \hat y</annotation></semantics></math></span></eq>, learns to reconstruct curves. The attribute path, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>→</mo><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>e</mi><mi>d</mi></mrow></msub></mrow><annotation encoding="application/x-tex">x \to z_{pred}</annotation></semantics></math></span></eq>, learns to match <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>o</mi><mi>j</mi></mrow></msub></mrow><annotation encoding="application/x-tex">z_{proj}</annotation></semantics></math></span></eq> for the same house. The loss adds both terms,</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="script">L</mi><mo>=</mo><mi mathvariant="normal">ℓ</mi><mo stretchy="false">(</mo><mover accent="true"><mi>y</mi><mo>^</mo></mover><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>+</mo><mi>λ</mi><mtext> </mtext><mi mathvariant="normal">ℓ</mi><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>e</mi><mi>d</mi></mrow></msub><mo separator="true">,</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false">(</mo><msub><mi>z</mi><mrow><mi>p</mi><mi>r</mi><mi>o</mi><mi>j</mi></mrow></msub><mo stretchy="false">)</mo><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo><mo separator="true">,</mo><mspace width="2em"/><mi mathvariant="normal">ℓ</mi><mo stretchy="false">(</mo><mi>a</mi><mo separator="true">,</mo><mi>b</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><mfrac><mrow><mn>200</mn><mtext> </mtext><mo stretchy="false">∥</mo><msub><mi>a</mi><mi>i</mi></msub><mo>−</mo><msub><mi>b</mi><mi>i</mi></msub><mo stretchy="false">∥</mo></mrow><mrow><mo stretchy="false">∥</mo><msub><mi>a</mi><mi>i</mi></msub><mo>+</mo><msub><mi>b</mi><mi>i</mi></msub><mo stretchy="false">∥</mo></mrow></mfrac><mo separator="true">,</mo></mrow><annotation encoding="application/x-tex">
+\mathcal{L} = \ell(\hat y, y) + \lambda\, \ell\big(z_{pred}, \mathrm{sg}(z_{proj})\big), \qquad \ell(a,b) = \frac{1}{B} \sum_{i=1}^{B} \frac{200\,\lVert a_i - b_i \rVert}{\lVert a_i + b_i \rVert},
+</annotation></semantics></math></span></div><p>where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">ℓ</mi></mrow><annotation encoding="application/x-tex">\ell</annotation></semantics></math></span></eq> is a symmetric relative error in percent, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\lambda = 0.5</annotation></semantics></math></span></eq>, and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">g</mi></mrow><annotation encoding="application/x-tex">\mathrm{sg}</annotation></semantics></math></span></eq> is a stop-gradient, so the prediction loss only trains the predictor. In a second phase the encoder is frozen, the basis <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>U</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">U_k</annotation></semantics></math></span></eq> is computed once on the whole training set, and the decoder and predictor are fine-tuned.</p>
+<p>At prediction time the encoder is not needed: attributes go to the predictor, then through <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>U</mi><mi>k</mi></msub><msubsup><mi>U</mi><mi>k</mi><mi mathvariant="normal">⊤</mi></msubsup></mrow><annotation encoding="application/x-tex">U_k U_k^\top</annotation></semantics></math></span></eq>, then through the decoder. RRAE has no native uncertainty, so we use <strong>MC-Dropout</strong>: we keep dropout on at inference, run many forward passes and read the spread.</p>
+<h2 id="how-well-do-they-work">How well do they work?</h2>
+<p>We split the data 70/15/15 into training, validation and test sets, normalised everything to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">[</mo><mn>0</mn><mo separator="true">,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">[0,1]</annotation></semantics></math></span></eq> and compared the models at the same number of dimensions. At four dimensions, the test results are:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th></th>
+<th><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">R^2</annotation></semantics></math></span></eq> displ.</th>
+<th>err.</th>
+<th><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">R^2</annotation></semantics></math></span></eq> shear</th>
+<th>err.</th>
+<th><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">R^2</annotation></semantics></math></span></eq> energy</th>
+<th>err.</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PCA + GPR</td>
+<td>0.93</td>
+<td>8.8 %</td>
+<td>0.94</td>
+<td>4.3 %</td>
+<td>0.85</td>
+<td>9.3 %</td>
+</tr>
+<tr>
+<td>RRAE</td>
+<td>0.93</td>
+<td>8.3 %</td>
+<td>0.93</td>
+<td>4.3 %</td>
+<td>0.85</td>
+<td>9.2 %</td>
+</tr>
+</tbody>
+</table></div><p>They are essentially tied. From two dimensions onwards, neither model improves much, which matches what the PCA variance told us (we carry most of the signal with 2 PCs).</p>
+<figure class="wide"><img src="/img/capacity-curves-gpr-rrae-metrics.webp" alt="Variance explained and test error" loading="lazy" decoding="async"><figcaption>Left: variance of the curves explained by PCA; two components are enough for 95%. Right: test relative error of both models at four dimensions. The differences are small.</figcaption></figure>
+<p>Some other findings:</p>
+<ul>
+<li><strong>Speed.</strong> Once trained, both models need about <strong>0.35 ms</strong> per curve on a CPU, against one to two hours for a simulation. That is roughly seven orders of magnitude.</li>
+<li><strong>Characteristic points.</strong> If you only look at the points engineers use (70% of the peak shear, the peak, and the end of the curve), base shear is predicted with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup><mo>&gt;</mo><mn>0.90</mn></mrow><annotation encoding="application/x-tex">R^2 &gt; 0.90</annotation></semantics></math></span></eq> by both models, and displacement with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup><mo>&gt;</mo><mn>0.71</mn></mrow><annotation encoding="application/x-tex">R^2 &gt; 0.71</annotation></semantics></math></span></eq>. Displacements are harder because they vary more between configurations. At these points RRAE with a dropout rate of 0.2 beat the GPR for four of the six quantities.</li>
+<li><strong>Uncertainty.</strong> The GPR band comes from the model. The RRAE band depends on the dropout rate: from 0.1 to 0.4 the band widens and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>R</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">R^2</annotation></semantics></math></span></eq> at the characteristic points drops by up to 11%. We used 0.2 as a compromise, and I would call that estimate exploratory.</li>
+<li><strong>What the models look at.</strong> A SHAP analysis measures how much each input moves each prediction. We grouped the 25 inputs into “own dwelling” and “neighbours”. The forces mostly depend on the dwelling itself, which makes sense: its number of storeys and masonry quality largely set the peak shear. The displacements depend much more on the neighbours. The two models agree on this, which is reassuring, because they are very different architectures.</li>
+</ul>
+<figure class="wide"><img src="/img/capacity-curves-gpr-rrae-influence.webp" alt="Share of influence due to the dwelling itself" loading="lazy" decoding="async"><figcaption>Share of the SHAP influence that comes from the house’s own attributes, averaged over three characteristic points. Left: shear forces are driven by the house itself. Right: displacements get about half or more of their influence from the neighbours.</figcaption></figure>
+<h2 id="which-one-would-i-use">Which one would I use?</h2>
+<p>Both. They fail in different places, so the comparison itself was useful. The GPR is simpler, has fewer things to tune and gives uncertainty without extra work. The RRAE was slightly better at some points and it scales better if the dataset grows to tens of thousands of curves, but it needs more care in training and its uncertainty is only approximate.</p>
+<h2 id="where-i-would-go-next">Where I would go next</h2>
+<p>These are my own ideas, not claims from the paper.</p>
+<ol>
+<li><strong>Validate by configuration.</strong> Hold out whole simulated aggregates, or whole combinations of neighbours, to measure how the models do on a genuinely new configuration.</li>
+<li><strong>Choose new simulations actively.</strong> The GPR knows where it is uncertain, so the next one-hour simulations can go where its band is widest.</li>
+<li><strong>Calibrate the uncertainty.</strong> Check that the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>2</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">\pm 2\sigma</annotation></semantics></math></span></eq> bands cover about 95% of the reference curves, and try deep ensembles or conformal intervals instead of MC-Dropout.</li>
+<li><strong>Add baselines and ablations.</strong> Boosted trees on the PCA scores, and the same autoencoder without the rank projection, would show what each ingredient buys.</li>
+<li><strong>Use the physics.</strong> Predicting stiffness, peak and end values alongside the scores could help displacements, the weakest output.</li>
+<li><strong>Go beyond three houses.</strong> Longer rows, other structural systems and, eventually, building footprints and satellite exposure maps to fill a whole city with predicted curves.</li>
+</ol>
+<p>There is a lot of future work we could do from here: creating a bigger dataset so the community can test their own models, running a public benchmark of different models, settings and profiling, and so on.</p>
+<p>Overall, the idea of spending time on an expensive simulation once, and then letting an ML model learn a lower-dimensional manifold to speed up inference, seems amazing to me, and it is already used in many different fields:</p>
+<ul>
+<li>Chris Bishop’s group at Microsoft Research AI for Science builds exactly these <strong>emulators</strong>, ML models trained on simulation output that stand in for the simulator (<a href="https://www.microsoft.com/en-us/research/podcast/neurips-2024-ai-for-science-with-chris-bishop/">he explains the idea in this podcast</a>). Examples are Aurora, a foundation model for weather, <a href="https://www.microsoft.com/en-us/research/publication/scalable-emulation-of-protein-equilibrium-ensembles-with-generative-deep-learning/">BioEmu</a>, which emulates the equilibrium ensembles of proteins, and AI2BMD, for the dynamics of large biomolecules.</li>
+<li>In cosmology, <a href="https://arxiv.org/abs/2106.03846">CosmoPower</a> replaces Boltzmann codes with neural networks that map cosmological parameters to power spectra, or to their PCA coefficients, just like our GPR branch, and it speeds up the whole inference pipeline by up to four orders of magnitude.</li>
+<li>In chemistry and materials science, machine learning interatomic potentials learn from quantum mechanical calculations and then run molecular simulations at a fraction of the cost.</li>
+</ul>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 220" font-family="system-ui, sans-serif" font-size="14" fill="#ece6d8">
+<rect width="280" height="220" rx="10" fill="#1b1a18"/>
+<g fill="none" stroke-linecap="round" stroke-width="1.5" stroke="#ece6d8" stroke-opacity=".45"><path d="M58 158 L128 58"/><path d="M152 58 L222 158"/></g>
+<path d="M212 172 L82 172" fill="none" stroke="#d4a03c" stroke-width="2.2" stroke-linecap="round"/>
+<g fill="none" stroke="#ece6d8" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M118 62 L128 58 L127 69"/><path d="M212 154 L222 158 L221 147"/></g>
+<path d="M91 166 L82 172 L91 178" fill="none" stroke="#d4a03c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#131211" stroke="#ece6d8" stroke-width="1.5"><circle cx="50" cy="172" r="17"/><circle cx="140" cy="44" r="17"/><circle cx="230" cy="172" r="17"/></g>
+<g text-anchor="middle"><text x="50" y="177">1</text><text x="140" y="49">2</text><text x="230" y="177">3</text>
+<text x="74" y="102">φ₁₂</text><text x="207" y="102">φ₂₃</text><text x="147" y="196" fill="#d4a03c">−φ₁₃</text></g>
+</svg>

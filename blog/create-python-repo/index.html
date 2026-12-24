@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to create a simple Python project · Javier Sempere</title>
+<meta name="description" content="The steps to build the simplest Python project for research code: version control, a package manager, and a linter with pre-commit hooks.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/create-python-repo/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="How to create a simple Python project">
+<meta property="og:description" content="The steps to build the simplest Python project for research code: version control, a package manager, and a linter with pre-commit hooks.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/create-python-repo/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"How to create a simple Python project","description":"The steps to build the simplest Python project for research code: version control, a package manager, and a linter with pre-commit hooks.","datePublished":"2025-07-20","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"programming"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 20 July 2025 · 5 min read</span></p>
+    <h1 class="title">How to create a simple Python project</h1>
+    <p class="stand">The steps to build the simplest Python project for research code: version control, a package manager, and a linter with pre-commit hooks.</p>
+    <ol class="toc" aria-label="Contents"><li><a href="#version-control">Version control</a></li><li><a href="#package-manager">Package manager</a></li><li><a href="#clean-python-code">Clean Python code</a></li></ol>
+  </header>
+  <div class="prose">
+<p>In this post I’d like to write down the steps to make the simplest Python project you could make. Mainly focused for research projects (e.g. people in academia).
+Therefore, there will be no pipelines (like Github Actions or Jenkins), nor any docs.</p>
+<h2 id="version-control">Version control</h2>
+<p>Let’s say you have created your local directory: <code>mkdir my-project</code>.
+First, you need to init the version control. As of today, the most used tool is git.</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash"><span class="hljs-built_in">cd</span> my-project
+git init
+</code></pre></div>
+<p>You are probably using <a href="https://github.com">Github</a>, <a href="https://about.gitlab.com">Gitlab</a> or <a href="https://codeberg.org">Codeberg</a> for hosting your repo. Let’s say you are using Github, and you have already created your repo there. Now you need to add the remote repository reference to your local Git:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">git remote add origin https://github.com/your-user/your-project.git
+</code></pre></div>
+<p>This command is setting the name “origin” to that remote. You can get the URL of the remote Git repository directly on the web:</p>
+<figure class="wide"><img src="/img/create-python-repo-example-git-gui.webp" alt="Example of a Github repo" loading="lazy" decoding="async"><figcaption>Example of a Github repo</figcaption></figure>
+<p>Another way of doing this is directly creating the Github repo and then clone it locally:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">git <span class="hljs-built_in">clone</span> https://github.com/your-user/your-project.git
+</code></pre></div>
+<p>In case it is a private repo, you will need to log in.</p>
+<p>You will need to create a <code>.gitignore</code> file. This will tell Git which file it shouldn’t track. For example:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash"><span class="hljs-comment"># Ignore Python cache</span>
+__pycache__/
+*.pyc
+
+<span class="hljs-comment"># Ignore virtual environment</span>
+.venv/
+
+<span class="hljs-comment"># Ignore logs</span>
+*.<span class="hljs-built_in">log</span>
+
+<span class="hljs-comment"># Ignore IDE files</span>
+.vscode/
+</code></pre></div>
+<p>You can indicate whole directories (e.g. <code>.venv/</code>) or specific files, like <em>all the files that end with .log</em>: <code>*.log</code>.</p>
+<h2 id="package-manager">Package manager</h2>
+<p>I will use <a href="https://docs.astral.sh/uv/">uv</a> for this post, since I think it’s one of the best tools. You can also use <a href="https://pypi.org/project/pip/">pip</a>, <a href="https://python-poetry.org">poetry</a>, etc.</p>
+<p>In case you don’t have it yet, you can install it with:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">curl <span class="hljs-attr">-LsSf</span> https://astral.sh/uv/install.sh | sh
+</code></pre></div>
+<p>Let’s say you are already in your repo directory. Init uv with:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv init
+</code></pre></div>
+<p>This will create the <code>pyproject.toml</code>, <code>uv.lock</code>, <code>main.py</code> (you will probably delete it), <code>README.md</code>, <code>.python-version</code> and a <code>.gitignore</code> (if you don’t have it yet).</p>
+<ul>
+<li><strong>pyproject.toml</strong>: this is a configuration file. It contains info about the project name, version, authors, dependencies, dev-dependencies (packages only needed for development), etc. For example:</li>
+</ul>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">[project]
+name = <span class="hljs-string">&quot;my_project&quot;</span>
+version = <span class="hljs-string">&quot;0.1.0&quot;</span>
+requires-python = <span class="hljs-string">&quot;&gt;=3.12&quot;</span>
+dependencies = [<span class="hljs-string">&quot;numpy&gt;=2.3.1&quot;</span>]
+
+[tool.uv]
+dev-dependencies = [<span class="hljs-string">&quot;pytest&quot;</span>, <span class="hljs-string">&quot;ruff&quot;</span>]
+</code></pre></div>
+<ul>
+<li><strong>uv.lock</strong>: this lockfile states exact versions of all dependencies, including transitive ones (those required by your direct dependencies).</li>
+</ul>
+<p>If you want to use a new dependency in your code (e.g. numpy) you can use:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv add numpy
+</code></pre></div>
+<p>This will update <strong>pyproject.toml</strong> and <strong>uv.lock</strong>. If you want to install a dev-dependency (e.g. pytest), you use:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv add <span class="hljs-attr">--dev</span> pytest
+</code></pre></div>
+<p>You can remove a package with <code>uv remove</code>. In case another collaborator is working in your project and they update the packages, you can sync your virtual environment with the dependencies listed in <strong>pyproject.toml</strong> and <strong>uv.lock</strong> with <code>uv sync</code>.</p>
+<p>If you want to install a library locally (not changing the project’s dependencies), use <code>uv pip</code>. For example, if you want to create a notebook that uses your python module, but don’t want to add <code>ipykernel</code> to the list of dependencies, you may use:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv pip install ipykernel
+</code></pre></div>
+<p>As a rule of thumb, try to minimize the number of dependencies in your project. Maintaining a project means updating the dependencies and handling the possible issues. The fewer the dependencies, the better.</p>
+<h2 id="clean-python-code">Clean Python code</h2>
+<p>Let’s say you will write your package <strong>my-project</strong> with its <code>__init__.py</code> (so it is treated as a package) and some code. Your directory will look something like this:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">.
+├── my-project
+│   ├── __init__.py
+│   └── my_code.py
+├── pyproject.toml
+├── README.md
+└── uv.lock
+
+2 directories, 5 files
+</code></pre></div>
+<p>(Ignoring files starting with a <code>.</code>)</p>
+<p>Before you start writing your code, it’s better to set up some Python tools that format and correct your code.</p>
+<h3>Linter and formatter</h3>
+<p>A linter will check your code for potential errors, bad practices, styles issues and bugs. And a formatter will reformat your code automatically, so you don’t have to worry about spaces or line breaks.</p>
+<p>Ruff can be used for both linting and formatting, you may install it as a dev-package:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv add <span class="hljs-attr">--dev</span> ruff
+</code></pre></div>
+<h3>Pre-commit</h3>
+<p>Instead of running ruff while you are developing the code, you could run it every time you try to commit some code using <a href="https://pre-commit.com">pre-commit</a>. This way, it will format the the code and warn you if changes must be made. Install it also as a dev-package:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">uv add <span class="hljs-attr">--dev</span> pre-commit
+</code></pre></div>
+<p>Now you need to create a <code>.pre-commit-config.yaml</code> file in the root of your project. The following config tell pre-commit to run ruff for linting and formatting:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.4.8  <span class="hljs-comment"># Use the latest tag from https://github.com/astral-sh/ruff-pre-commit/releases</span>
+    hooks:
+      - <span class="hljs-built_in">id</span>: ruff
+      - <span class="hljs-built_in">id</span>: ruff-format
+</code></pre></div>
+<p><a href="https://docs.astral.sh/ruff/configuration/">Here</a> you can check Ruff’s default configuration.</p>
+<p>Finally, install the Git hook:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">pre-commit install
+</code></pre></div>
+<p>Now, every time you run <code>git commit</code>, Ruff will check and/or format your staged files automatically. If it requeries a manual change, you won’t be able to commit until you fix the code.</p>
+<p>You can ignore pre-commit using <code>-nm</code> instead of <code>-m</code>, for example:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">git commit <span class="hljs-attr">-nm</span> <span class="hljs-string">&quot;This commit hasn&#x27;t run pre-commit :(&quot;</span>
+</code></pre></div>
+<p>You may also apply the hook to all files (not just the staged ones) using:</p>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">pre-commit run <span class="hljs-attr">--all-files</span>
+</code></pre></div>
+<p><strong>Note:</strong> This will install the default config. Adapt it according to your needs.</p>
+<hr>
+<p>With the previous setup, you will have the most basic Python project you’ll need. Of course, if you are working on research code you will probably need other tools to track your experiments, make them reproducible, etc. And if it’s production code, you will need to add documentation, CD/CI, etc. But that could be covered in more detail in another post… if I feel like it 😉</p>
+<p>Until then, here’s a song recommendation ❤️</p>
+<p><a href="https://www.youtube.com/watch?v=NkcUdfHPx7g">Song recommendation :)</a></p>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

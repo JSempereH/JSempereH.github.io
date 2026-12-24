@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regression under multicollinearity: PCR, PLS, and penalised methods · Javier Sempere</title>
+<meta name="description" content="Ordinary least squares fails when p is much larger than n. A survey of four fixes: PCR, PLS, and penalised methods such as ridge and lasso.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/pls-regression/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="Regression under multicollinearity: PCR, PLS, and penalised methods">
+<meta property="og:description" content="Ordinary least squares fails when p is much larger than n. A survey of four fixes: PCR, PLS, and penalised methods such as ridge and lasso.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/pls-regression/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Regression under multicollinearity: PCR, PLS, and penalised methods","description":"Ordinary least squares fails when p is much larger than n. A survey of four fixes: PCR, PLS, and penalised methods such as ridge and lasso.","datePublished":"2026-05-22","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"math, ml"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 22 May 2026 · 7 min read</span></p>
+    <h1 class="title">Regression under multicollinearity: PCR, PLS, and penalised methods</h1>
+    <p class="stand">Ordinary least squares fails when p is much larger than n. A survey of four fixes: PCR, PLS, and penalised methods such as ridge and lasso.</p>
+    
+  </header>
+  <div class="prose">
+<p>Ordinary least squares breaks down when <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>≫</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">p \gg n</annotation></semantics></math></span></eq>:<label for="sn-1" class="sn-num" aria-label="Show note 1"></label><input type="checkbox" id="sn-1" class="mt"><span class="sidenote">If <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>&gt;</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">p &gt; n</annotation></semantics></math></span></eq>, then <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>X</mi></mrow><annotation encoding="application/x-tex">X^\top X</annotation></semantics></math></span></eq> has rank at most <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span></eq>, so it cannot be inverted.</span> the matrix <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>X</mi></mrow><annotation encoding="application/x-tex">X^\top X</annotation></semantics></math></span></eq> becomes
+singular and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover accent="true"><mi>β</mi><mo>^</mo></mover><mo>=</mo><mo stretchy="false">(</mo><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>X</mi><msup><mo stretchy="false">)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>Y</mi></mrow><annotation encoding="application/x-tex">\hat{\beta} = (X^\top X)^{-1} X^\top Y</annotation></semantics></math></span></eq> does not exist. This post
+surveys four strategies for dealing with that problem. The first two (PCR and PLS)
+compress the predictors into a small number of components before regressing. The last
+two (Ridge and Lasso) keep all <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi></mrow><annotation encoding="application/x-tex">p</annotation></semantics></math></span></eq> predictors but penalise large coefficients.
+They attack the same problem from opposite directions, and which one works best depends
+entirely on the structure of the signal in your data.</p>
+<h2 id="notation">Notation</h2>
+<ul>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi><mo>∈</mo><msup><mi mathvariant="double-struck">R</mi><mrow><mi>n</mi><mo>×</mo><mi>k</mi></mrow></msup></mrow><annotation encoding="application/x-tex">Y \in \mathbb{R}^{n \times k}</annotation></semantics></math></span></eq>: <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span></eq> observations on <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi></mrow><annotation encoding="application/x-tex">k</annotation></semantics></math></span></eq> response variables.</li>
+<li><eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>∈</mo><msup><mi mathvariant="double-struck">R</mi><mrow><mi>n</mi><mo>×</mo><mi>p</mi></mrow></msup></mrow><annotation encoding="application/x-tex">X \in \mathbb{R}^{n \times p}</annotation></semantics></math></span></eq>: <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span></eq> observations on <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi></mrow><annotation encoding="application/x-tex">p</annotation></semantics></math></span></eq> predictors.</li>
+</ul>
+<hr>
+<h2 id="principal-components-regression">Principal Components Regression</h2>
+<p>The simplest fix for rank-deficient <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq> is to replace the original <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi></mrow><annotation encoding="application/x-tex">p</annotation></semantics></math></span></eq> predictors
+with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>≪</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">M \ll p</annotation></semantics></math></span></eq> orthogonal linear combinations that capture most of the variance in <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq>.
+That is exactly what PCR does.</p>
+<p>We apply the thin SVD to the column-centred <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>X</mi><mo>=</mo><mi>U</mi><mi mathvariant="normal">Σ</mi><msup><mi>V</mi><mi mathvariant="normal">⊤</mi></msup><mo separator="true">,</mo><mspace width="2em"/><msup><mi>U</mi><mi mathvariant="normal">⊤</mi></msup><mi>U</mi><mo>=</mo><msup><mi>V</mi><mi mathvariant="normal">⊤</mi></msup><mi>V</mi><mo>=</mo><msub><mi>I</mi><mi>r</mi></msub></mrow><annotation encoding="application/x-tex">
+X = U \Sigma V^\top, \qquad U^\top U = V^\top V = I_r
+</annotation></semantics></math></span></div><p>The columns of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>∈</mo><msup><mi mathvariant="double-struck">R</mi><mrow><mi>p</mi><mo>×</mo><mi>r</mi></mrow></msup></mrow><annotation encoding="application/x-tex">V \in \mathbb{R}^{p \times r}</annotation></semantics></math></span></eq> are the <strong>loadings</strong> (directions in
+predictor space) and the columns of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Z</mi><mo>=</mo><mi>U</mi><mi mathvariant="normal">Σ</mi><mo>=</mo><mi>X</mi><mi>V</mi><mo>∈</mo><msup><mi mathvariant="double-struck">R</mi><mrow><mi>n</mi><mo>×</mo><mi>r</mi></mrow></msup></mrow><annotation encoding="application/x-tex">Z = U\Sigma = XV \in \mathbb{R}^{n \times r}</annotation></semantics></math></span></eq> are
+the <strong>scores</strong>. PCR keeps the first <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi></mrow><annotation encoding="application/x-tex">M</annotation></semantics></math></span></eq> scores — those corresponding to the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi></mrow><annotation encoding="application/x-tex">M</annotation></semantics></math></span></eq> largest
+singular values — and regresses <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq> on them:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>Y</mi><mo>^</mo></mover><mtext>PCR</mtext></msub><mo>=</mo><msub><mi>Z</mi><mi>M</mi></msub><msub><mover accent="true"><mi>B</mi><mo>^</mo></mover><mi>M</mi></msub><mo separator="true">,</mo><mspace width="2em"/><msub><mover accent="true"><mi>B</mi><mo>^</mo></mover><mi>M</mi></msub><mo>=</mo><mo stretchy="false">(</mo><msubsup><mi>Z</mi><mi>M</mi><mi mathvariant="normal">⊤</mi></msubsup><msub><mi>Z</mi><mi>M</mi></msub><msup><mo stretchy="false">)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup><msubsup><mi>Z</mi><mi>M</mi><mi mathvariant="normal">⊤</mi></msubsup><mi>Y</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\hat{Y}_{\text{PCR}} = Z_M \hat{B}_M, \qquad \hat{B}_M = (Z_M^\top Z_M)^{-1} Z_M^\top Y.
+</annotation></semantics></math></span></div><p>Because the columns of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Z</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">Z_M</annotation></semantics></math></span></eq> are orthogonal, this reduces to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi></mrow><annotation encoding="application/x-tex">M</annotation></semantics></math></span></eq> independent univariate
+regressions, one per component.</p>
+<p><strong>The catch.</strong> PCA is blind to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq>: it selects directions that explain the variance of
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq>, with no regard for how useful those directions are for predicting <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq>. If the
+signal lives in a low-variance corner of the predictor space, PCR will miss it entirely
+unless <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi></mrow><annotation encoding="application/x-tex">M</annotation></semantics></math></span></eq> is large enough to reach that corner, at which point we have gained little
+over OLS.</p>
+<p>See this <a href="https://www.youtube.com/watch?v=Uo19ST0IEZI&amp;t=325s">video</a> for an intuitive
+walkthrough.</p>
+<hr>
+<h2 id="partial-least-squares">Partial Least Squares</h2>
+<p>PLS fixes the blind spot of PCR by letting <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq> participate in the construction of the
+components. Instead of maximising the variance of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq> explained by each component, PLS
+maximises the <strong>covariance</strong> between the component and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq>. The result is a
+<strong>supervised</strong> dimensionality-reduction method: the latent directions are chosen
+precisely because they are predictive, not merely because they are large.</p>
+<p><strong>Reference:</strong> Abdi, H. (2010). Partial least squares regression and projection on
+latent structure regression (PLS Regression). <em>WIREs Computational Statistics</em>, 2(1),
+97–106. <a href="https://doi.org/10.1002/wics.51">https://doi.org/10.1002/wics.51</a></p>
+<h3>The NIPALS algorithm (univariate <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>)</h3>
+<p>Like PCR, PLS is not scale-invariant, so we first standardise each <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_j</annotation></semantics></math></span></eq> to mean <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn></mrow><annotation encoding="application/x-tex">0</annotation></semantics></math></span></eq>
+and variance <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn></mrow><annotation encoding="application/x-tex">1</annotation></semantics></math></span></eq>. Set <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mover accent="true"><mi>y</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo></mrow></msup><mo>=</mo><mover accent="true"><mi>y</mi><mo>ˉ</mo></mover><mtext> </mtext><mn mathvariant="bold">1</mn></mrow><annotation encoding="application/x-tex">\hat{y}^{(0)} = \bar{y}\,\mathbf{1}</annotation></semantics></math></span></eq> and
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo></mrow></msubsup><mo>=</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_j^{(0)} = x_j</annotation></semantics></math></span></eq> for <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>=</mo><mn>1</mn><mo separator="true">,</mo><mo>…</mo><mo separator="true">,</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">j = 1, \dots, p</annotation></semantics></math></span></eq>.</p>
+<p>For <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>1</mn><mo separator="true">,</mo><mn>2</mn><mo separator="true">,</mo><mo>…</mo><mo separator="true">,</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">m = 1, 2, \dots, M</annotation></semantics></math></span></eq>:</p>
+<ol>
+<li>
+<p><strong>Score:</strong> <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>m</mi></msub><mo>=</mo><mstyle scriptlevel="0" displaystyle="true"><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mi>p</mi></munderover><msub><mi>ψ</mi><mrow><mi>m</mi><mi>j</mi></mrow></msub><mtext> </mtext><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup></mstyle></mrow><annotation encoding="application/x-tex">z_m = \displaystyle\sum_{j=1}^{p} \psi_{mj}\, x_j^{(m-1)}</annotation></semantics></math></span></eq>, where the
+weights are <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ψ</mi><mrow><mi>m</mi><mi>j</mi></mrow></msub><mo>=</mo><mo stretchy="false">⟨</mo><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup><mo separator="true">,</mo><mtext> </mtext><mi>y</mi><mo stretchy="false">⟩</mo></mrow><annotation encoding="application/x-tex">\psi_{mj} = \langle x_j^{(m-1)},\, y \rangle</annotation></semantics></math></span></eq>.</p>
+</li>
+<li>
+<p><strong>Regress <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq> on <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">z_m</annotation></semantics></math></span></eq>:</strong>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>θ</mi><mo>^</mo></mover><mi>m</mi></msub><mo>=</mo><mfrac><mrow><mo stretchy="false">⟨</mo><msub><mi>z</mi><mi>m</mi></msub><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">⟩</mo></mrow><mrow><mo stretchy="false">⟨</mo><msub><mi>z</mi><mi>m</mi></msub><mo separator="true">,</mo><msub><mi>z</mi><mi>m</mi></msub><mo stretchy="false">⟩</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">
+\hat{\theta}_m = \frac{\langle z_m, y \rangle}{\langle z_m, z_m \rangle}
+</annotation></semantics></math></span></div></p>
+</li>
+<li>
+<p><strong>Update the fitted values:</strong>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mover accent="true"><mi>y</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msup><mo>=</mo><msup><mover accent="true"><mi>y</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msup><mo>+</mo><msub><mover accent="true"><mi>θ</mi><mo>^</mo></mover><mi>m</mi></msub><msub><mi>z</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">
+\hat{y}^{(m)} = \hat{y}^{(m-1)} + \hat{\theta}_m z_m
+</annotation></semantics></math></span></div></p>
+</li>
+<li>
+<p><strong>Deflate</strong> — orthogonalise each predictor with respect to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">z_m</annotation></semantics></math></span></eq>:
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msubsup><mo>=</mo><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup><mo>−</mo><mfrac><mrow><mo stretchy="false">⟨</mo><msub><mi>z</mi><mi>m</mi></msub><mo separator="true">,</mo><mtext> </mtext><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup><mo stretchy="false">⟩</mo></mrow><mrow><mo stretchy="false">⟨</mo><msub><mi>z</mi><mi>m</mi></msub><mo separator="true">,</mo><msub><mi>z</mi><mi>m</mi></msub><mo stretchy="false">⟩</mo></mrow></mfrac><mtext> </mtext><msub><mi>z</mi><mi>m</mi></msub><mo separator="true">,</mo><mspace width="2em"/><mi>j</mi><mo>=</mo><mn>1</mn><mo separator="true">,</mo><mo>…</mo><mo separator="true">,</mo><mi>p</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+x_j^{(m)} = x_j^{(m-1)} - \frac{\langle z_m,\, x_j^{(m-1)} \rangle}
+{\langle z_m, z_m \rangle}\, z_m, \qquad j = 1, \dots, p.
+</annotation></semantics></math></span></div></p>
+</li>
+</ol>
+<p>The output is the sequence <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">{</mo><msup><mover accent="true"><mi>y</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msup><msubsup><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">}</mo><mrow><mi>m</mi><mo>=</mo><mn>1</mn></mrow><mi>M</mi></msubsup></mrow><annotation encoding="application/x-tex">\bigl\{\hat{y}^{(m)}\bigr\}_{m=1}^{M}</annotation></semantics></math></span></eq>. Because each <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">z_m</annotation></semantics></math></span></eq>
+is a linear combination of the (deflated) <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_j</annotation></semantics></math></span></eq>’s, we always have
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mover accent="true"><mi>y</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msup><mo>=</mo><mi>X</mi><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msup></mrow><annotation encoding="application/x-tex">\hat{y}^{(m)} = X\hat{\beta}^{(m)}</annotation></semantics></math></span></eq> for a recoverable coefficient vector
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mrow><mo stretchy="false">(</mo><mi>m</mi><mo stretchy="false">)</mo></mrow></msup></mrow><annotation encoding="application/x-tex">\hat{\beta}^{(m)}</annotation></semantics></math></span></eq>.</p>
+<blockquote>
+<p><strong>Intuition.</strong> The weight <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ψ</mi><mrow><mi>m</mi><mi>j</mi></mrow></msub><mo>=</mo><mo stretchy="false">⟨</mo><msubsup><mi>x</mi><mi>j</mi><mrow><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></msubsup><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">⟩</mo></mrow><annotation encoding="application/x-tex">\psi_{mj} = \langle x_j^{(m-1)}, y \rangle</annotation></semantics></math></span></eq> is the sample
+covariance between predictor <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi></mrow><annotation encoding="application/x-tex">j</annotation></semantics></math></span></eq> and the response. Predictors that correlate more
+strongly with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq> receive larger weights, so <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>z</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">z_m</annotation></semantics></math></span></eq> points in the direction of maximum
+covariance with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>, not maximum variance of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq> alone. Deflation then removes the
+variation already explained, so successive components are non-redundant.</p>
+</blockquote>
+<h3>Python example (PCR vs PLS)</h3>
+<p>The clearest way to see the difference between PCR and PLS is to construct a dataset
+where they are forced to diverge. We build <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq> with two kinds of columns: 2 <strong>signal</strong>
+columns (low variance, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\sigma = 1</annotation></semantics></math></span></eq>) that directly determine <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>, and 10 <strong>noise</strong>
+columns (high variance, <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">\sigma = 10</annotation></semantics></math></span></eq>) that are completely unrelated to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>. PCR ranks
+directions by variance, so it focuses on the noise and wastes its early components on
+it. PLS ranks directions by covariance with <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>, so it homes in on the signal from the
+very first component.</p>
+<p>Here is the <a href="https://gist.github.com/JSempereH/28aa6f08d56d34c23b14e34c18345fb5">Gist</a>.</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> sklearn.cross_decomposition <span class="hljs-keyword">import</span> PLSRegression
+<span class="hljs-keyword">from</span> sklearn.decomposition <span class="hljs-keyword">import</span> PCA
+<span class="hljs-keyword">from</span> sklearn.linear_model <span class="hljs-keyword">import</span> LinearRegression
+<span class="hljs-keyword">from</span> sklearn.preprocessing <span class="hljs-keyword">import</span> StandardScaler
+<span class="hljs-keyword">from</span> sklearn.model_selection <span class="hljs-keyword">import</span> cross_val_score
+<span class="hljs-keyword">from</span> sklearn.pipeline <span class="hljs-keyword">import</span> Pipeline
+
+rng = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>(<span class="hljs-number">42</span>)
+n = <span class="hljs-number">100</span>
+
+signal = rng.<span class="hljs-title function_ invoke__">standard_normal</span>((n, <span class="hljs-number">2</span>))        <span class="hljs-comment"># low variance, drives y</span>
+noise  = rng.<span class="hljs-title function_ invoke__">standard_normal</span>((n, <span class="hljs-number">10</span>)) * <span class="hljs-number">10</span>  <span class="hljs-comment"># high variance, unrelated to y</span>
+
+y = <span class="hljs-number">3</span> * signal[:, <span class="hljs-number">0</span>] - <span class="hljs-number">2</span> * signal[:, <span class="hljs-number">1</span>] + <span class="hljs-number">0.5</span> * rng.<span class="hljs-title function_ invoke__">standard_normal</span>(n)
+X = np.<span class="hljs-title function_ invoke__">hstack</span>([signal, noise])
+
+pcr_pipe = Pipeline([(<span class="hljs-string">&quot;scaler&quot;</span>, StandardScaler()),
+                     (<span class="hljs-string">&quot;pca&quot;</span>, PCA(n_components=<span class="hljs-number">2</span>)),
+                     (<span class="hljs-string">&quot;ols&quot;</span>, LinearRegression())])
+
+pls_pipe = Pipeline([(<span class="hljs-string">&quot;scaler&quot;</span>, StandardScaler()),
+                     (<span class="hljs-string">&quot;pls&quot;</span>, PLSRegression(n_components=<span class="hljs-number">2</span>))])
+
+<span class="hljs-keyword">for</span> M <span class="hljs-keyword">in</span> [<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>, <span class="hljs-number">5</span>]:
+    pcr_pipe.<span class="hljs-title function_ invoke__">set_params</span>(pca__n_components=M)
+    pls_pipe.<span class="hljs-title function_ invoke__">set_params</span>(pls__n_components=M)
+
+    pcr_cv = cross_val_score(pcr_pipe, X, y, cv=<span class="hljs-number">5</span>, scoring=<span class="hljs-string">&quot;r2&quot;</span>).<span class="hljs-title function_ invoke__">mean</span>()
+    pls_cv = cross_val_score(pls_pipe, X, y, cv=<span class="hljs-number">5</span>, scoring=<span class="hljs-string">&quot;r2&quot;</span>).<span class="hljs-title function_ invoke__">mean</span>()
+
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;M=<span class="hljs-subst">{M}</span>  PCR CV-R² = <span class="hljs-subst">{pcr_cv:<span class="hljs-number">.3</span>f}</span>   PLS CV-R² = <span class="hljs-subst">{pls_cv:<span class="hljs-number">.3</span>f}</span>&quot;</span>)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">M=1  PCR CV-R² = 0.018   PLS CV-R² = 0.709
+M=2  PCR CV-R² = 0.096   PLS CV-R² = 0.913
+M=3  PCR CV-R² = 0.184   PLS CV-R² = 0.953
+M=5  PCR CV-R² = 0.250   PLS CV-R² = 0.961
+</code></pre></div>
+<blockquote>
+<p><strong>Why does this happen?</strong> PCR is blind to <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi></mrow><annotation encoding="application/x-tex">Y</annotation></semantics></math></span></eq>: its first components capture the
+high-variance noise directions. PLS computes weights
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ψ</mi><mrow><mi>m</mi><mi>j</mi></mrow></msub><mo>=</mo><mo stretchy="false">⟨</mo><msub><mi>x</mi><mi>j</mi></msub><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">⟩</mo></mrow><annotation encoding="application/x-tex">\psi_{mj} = \langle x_j, y \rangle</annotation></semantics></math></span></eq>, so the noisy predictors, uncorrelated with
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">y</annotation></semantics></math></span></eq>, get near-zero weight and are effectively ignored from the very first component.</p>
+</blockquote>
+<hr>
+<h2 id="penalised-regression-ridge-and-lasso">Penalised Regression: Ridge and Lasso</h2>
+<p>PCR and PLS deal with multicollinearity by discarding dimensions. But there is a
+fundamentally different approach: keep all <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi></mrow><annotation encoding="application/x-tex">p</annotation></semantics></math></span></eq> predictors and instead add a <strong>penalty
+term</strong> to the OLS objective that discourages large coefficients. This trades a
+potential bias in the estimates for a reduction in variance — the classic
+bias–variance trade-off — and it sidesteps the need to choose how many components to
+retain.</p>
+<h3>Ridge Regression</h3>
+<p>Ridge adds an <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">ℓ</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math></span></eq> penalty on the coefficient vector:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mtext>ridge</mtext></msup><mo>=</mo><mi>arg</mi><mo>⁡</mo><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mi>β</mi></munder><mrow><mo fence="true">{</mo><mi mathvariant="normal">∥</mi><mi>y</mi><mo>−</mo><mi>X</mi><mi>β</mi><msup><mi mathvariant="normal">∥</mi><mn>2</mn></msup><mo>+</mo><mi>λ</mi><mi mathvariant="normal">∥</mi><mi>β</mi><msubsup><mi mathvariant="normal">∥</mi><mn>2</mn><mn>2</mn></msubsup><mo fence="true">}</mo></mrow></mrow><annotation encoding="application/x-tex">
+\hat{\beta}^{\text{ridge}} = \arg\min_{\beta}
+\left\{ \|y - X\beta\|^2 + \lambda \|\beta\|_2^2 \right\}
+</annotation></semantics></math></span></div><p>The closed-form solution is</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mtext>ridge</mtext></msup><mo>=</mo><mo stretchy="false">(</mo><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>X</mi><mo>+</mo><mi>λ</mi><mi>I</mi><msup><mo stretchy="false">)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>y</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\hat{\beta}^{\text{ridge}} = (X^\top X + \lambda I)^{-1} X^\top y.
+</annotation></semantics></math></span></div><p>Adding <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mi>I</mi></mrow><annotation encoding="application/x-tex">\lambda I</annotation></semantics></math></span></eq> makes the matrix positive definite even when <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>X</mi><mi mathvariant="normal">⊤</mi></msup><mi>X</mi></mrow><annotation encoding="application/x-tex">X^\top X</annotation></semantics></math></span></eq> is singular,
+so Ridge is always well-defined. As <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi></mrow><annotation encoding="application/x-tex">\lambda</annotation></semantics></math></span></eq> grows, all coefficients are shrunk
+continuously towards zero, but <strong>none is ever set exactly to zero</strong>. Ridge is therefore
+the natural choice when you believe most predictors carry a weak but genuine signal.</p>
+<h3>Lasso Regression</h3>
+<p>Lasso replaces the squared penalty with an <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">ℓ</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">\ell_1</annotation></semantics></math></span></eq> penalty:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mtext>lasso</mtext></msup><mo>=</mo><mi>arg</mi><mo>⁡</mo><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mi>β</mi></munder><mrow><mo fence="true">{</mo><mi mathvariant="normal">∥</mi><mi>y</mi><mo>−</mo><mi>X</mi><mi>β</mi><msup><mi mathvariant="normal">∥</mi><mn>2</mn></msup><mo>+</mo><mi>λ</mi><mi mathvariant="normal">∥</mi><mi>β</mi><msub><mi mathvariant="normal">∥</mi><mn>1</mn></msub><mo fence="true">}</mo></mrow></mrow><annotation encoding="application/x-tex">
+\hat{\beta}^{\text{lasso}} = \arg\min_{\beta}
+\left\{ \|y - X\beta\|^2 + \lambda \|\beta\|_1 \right\}
+</annotation></semantics></math></span></div><p>where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∥</mi><mi>β</mi><msub><mi mathvariant="normal">∥</mi><mn>1</mn></msub><mo>=</mo><msub><mo>∑</mo><mi>j</mi></msub><mi mathvariant="normal">∣</mi><msub><mi>β</mi><mi>j</mi></msub><mi mathvariant="normal">∣</mi></mrow><annotation encoding="application/x-tex">\|\beta\|_1 = \sum_j |\beta_j|</annotation></semantics></math></span></eq>. There is no closed form; the problem is solved
+efficiently by coordinate descent. The crucial difference from Ridge is that the
+<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">ℓ</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">\ell_1</annotation></semantics></math></span></eq> penalty has corners at zero: for large enough <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi></mrow><annotation encoding="application/x-tex">\lambda</annotation></semantics></math></span></eq> many coefficients are
+driven to <em>exactly</em> zero. Lasso therefore performs <strong>automatic variable selection</strong>, it
+shrinks and selects simultaneously.</p>
+<h3>Geometric intuition</h3>
+<p>The contrast is sharpest in the constrained formulation. Both methods minimise the RSS
+subject to a budget on <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∥</mi><mi>β</mi><mi mathvariant="normal">∥</mi></mrow><annotation encoding="application/x-tex">\|\beta\|</annotation></semantics></math></span></eq>:</p>
+<ul>
+<li><strong>Ridge:</strong> <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∥</mi><mi>β</mi><msubsup><mi mathvariant="normal">∥</mi><mn>2</mn><mn>2</mn></msubsup><mo>≤</mo><mi>t</mi></mrow><annotation encoding="application/x-tex">\|\beta\|_2^2 \leq t</annotation></semantics></math></span></eq>, the feasible set is a smooth <strong>sphere</strong>.</li>
+<li><strong>Lasso:</strong> <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">∥</mi><mi>β</mi><msub><mi mathvariant="normal">∥</mi><mn>1</mn></msub><mo>≤</mo><mi>t</mi></mrow><annotation encoding="application/x-tex">\|\beta\|_1 \leq t</annotation></semantics></math></span></eq>, the feasible set is a <strong>diamond</strong> with corners on
+the coordinate axes.</li>
+</ul>
+<p>The RSS contours (ellipses centred at the OLS estimate) are most likely to first touch
+the diamond at a corner, where one or more <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>β</mi><mi>j</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\beta_j = 0</annotation></semantics></math></span></eq>. That geometric accident is
+why Lasso produces sparse solutions while Ridge does not.</p>
+<h3>Python example (Ridge vs Lasso)</h3>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> sklearn.linear_model <span class="hljs-keyword">import</span> RidgeCV, LassoCV
+<span class="hljs-keyword">from</span> sklearn.preprocessing <span class="hljs-keyword">import</span> StandardScaler
+
+rng = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">default_rng</span>(<span class="hljs-number">42</span>)
+n, p = <span class="hljs-number">100</span>, <span class="hljs-number">150</span>
+X = rng.<span class="hljs-title function_ invoke__">standard_normal</span>((n, p))
+
+<span class="hljs-comment"># Only the first 5 predictors truly matter</span>
+true_beta = np.<span class="hljs-title function_ invoke__">zeros</span>(p)
+true_beta[:<span class="hljs-number">5</span>] = [<span class="hljs-number">3</span>, -<span class="hljs-number">2</span>, <span class="hljs-number">1.5</span>, -<span class="hljs-number">1</span>, <span class="hljs-number">2</span>]
+y = X @ true_beta + rng.<span class="hljs-title function_ invoke__">standard_normal</span>(n)
+
+X_s = StandardScaler().<span class="hljs-title function_ invoke__">fit_transform</span>(X)
+
+ridge_cv = RidgeCV(alphas=np.<span class="hljs-title function_ invoke__">logspace</span>(-<span class="hljs-number">3</span>, <span class="hljs-number">3</span>, <span class="hljs-number">100</span>), cv=<span class="hljs-number">5</span>).<span class="hljs-title function_ invoke__">fit</span>(X_s, y)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Ridge  best λ=<span class="hljs-subst">{ridge_cv.alpha_:<span class="hljs-number">.4</span>f}</span>  &quot;</span>
+      <span class="hljs-string">f&quot;non-zero coefs: <span class="hljs-subst">{np.<span class="hljs-built_in">sum</span>(ridge_cv.coef_ != <span class="hljs-number">0</span>)}</span>&quot;</span>)
+
+lasso_cv = LassoCV(cv=<span class="hljs-number">5</span>, random_state=<span class="hljs-number">0</span>).<span class="hljs-title function_ invoke__">fit</span>(X_s, y)
+n_nonzero = np.<span class="hljs-title function_ invoke__">sum</span>(lasso_cv.<span class="hljs-property">coef_</span> != <span class="hljs-number">0</span>)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Lasso  best λ=<span class="hljs-subst">{lasso_cv.alpha_:<span class="hljs-number">.4</span>f}</span>  &quot;</span>
+      <span class="hljs-string">f&quot;non-zero coefs: <span class="hljs-subst">{n_nonzero}</span>&quot;</span>)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">Ridge  best λ=53.3670  non-zero coefs: 150
+Lasso  best λ=0.1263  non-zero coefs: 26
+</code></pre></div>
+<p>Ridge keeps all 150 coefficients non-zero; Lasso correctly zeroes out most of them,
+leaving only a handful near the five true predictors. Let’s visualise:</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> matplotlib.pyplot <span class="hljs-keyword">as</span> plt
+
+fig, axes = plt.<span class="hljs-title function_ invoke__">subplots</span>(<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, figsize=(<span class="hljs-number">12</span>, <span class="hljs-number">4</span>), sharey=<span class="hljs-literal">True</span>)
+
+<span class="hljs-keyword">for</span> ax, coef, title <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(
+    axes,
+    [ridge_cv.<span class="hljs-property">coef_</span>, lasso_cv.<span class="hljs-property">coef_</span>],
+    [<span class="hljs-string">&quot;Ridge (all 150 non-zero)&quot;</span>, <span class="hljs-string">f&quot;Lasso (<span class="hljs-subst">{n_nonzero}</span> non-zero)&quot;</span>],
+):
+    colors = [<span class="hljs-string">&quot;steelblue&quot;</span> <span class="hljs-keyword">if</span> c != <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;lightgrey&quot;</span> <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> coef]
+    ax.<span class="hljs-title function_ invoke__">bar</span>(<span class="hljs-built_in">range</span>(p), coef, color=colors)
+    ax.<span class="hljs-title function_ invoke__">axhline</span>(<span class="hljs-number">0</span>, color=<span class="hljs-string">&quot;black&quot;</span>, linewidth=<span class="hljs-number">0.8</span>)
+    ax.<span class="hljs-title function_ invoke__">set_title</span>(title)
+    ax.<span class="hljs-title function_ invoke__">set_xlabel</span>(<span class="hljs-string">&quot;Predictor index&quot;</span>)
+
+axes[<span class="hljs-number">0</span>].<span class="hljs-title function_ invoke__">set_ylabel</span>(<span class="hljs-string">&quot;Coefficient value&quot;</span>)
+<span class="hljs-keyword">for</span> ax <span class="hljs-keyword">in</span> axes:
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>):
+        ax.<span class="hljs-title function_ invoke__">axvline</span>(i, color=<span class="hljs-string">&quot;red&quot;</span>, linewidth=<span class="hljs-number">1</span>, linestyle=<span class="hljs-string">&quot;--&quot;</span>, alpha=<span class="hljs-number">0.5</span>)
+
+plt.<span class="hljs-title function_ invoke__">suptitle</span>(<span class="hljs-string">&quot;True predictors marked in red&quot;</span>, fontsize=<span class="hljs-number">11</span>)
+plt.<span class="hljs-title function_ invoke__">tight_layout</span>()
+</code></pre></div>
+<figure class="wide"><img src="/img/pls-regression-ridge-vs-lasso-coefs.webp" alt="Ridge vs Lasso coefs" loading="lazy" decoding="async"><figcaption>Ridge vs Lasso coefs</figcaption></figure>
+<h3>Elastic Net: the best of both</h3>
+<p>When predictors are strongly correlated, Lasso tends to pick one arbitrarily and
+discard the rest, an unstable outcome. <strong>Elastic Net</strong> combines both penalties to
+avoid this:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mover accent="true"><mi>β</mi><mo>^</mo></mover><mtext>EN</mtext></msup><mo>=</mo><mi>arg</mi><mo>⁡</mo><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mi>β</mi></munder><mrow><mo fence="true">{</mo><mi mathvariant="normal">∥</mi><mi>y</mi><mo>−</mo><mi>X</mi><mi>β</mi><msup><mi mathvariant="normal">∥</mi><mn>2</mn></msup><mo>+</mo><msub><mi>λ</mi><mn>1</mn></msub><mi mathvariant="normal">∥</mi><mi>β</mi><msub><mi mathvariant="normal">∥</mi><mn>1</mn></msub><mo>+</mo><msub><mi>λ</mi><mn>2</mn></msub><mi mathvariant="normal">∥</mi><mi>β</mi><msubsup><mi mathvariant="normal">∥</mi><mn>2</mn><mn>2</mn></msubsup><mo fence="true">}</mo></mrow></mrow><annotation encoding="application/x-tex">
+\hat{\beta}^{\text{EN}} = \arg\min_{\beta}
+\left\{ \|y - X\beta\|^2 + \lambda_1 \|\beta\|_1 + \lambda_2 \|\beta\|_2^2 \right\}
+</annotation></semantics></math></span></div><p>It inherits sparsity from the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">ℓ</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">\ell_1</annotation></semantics></math></span></eq> term and the grouping effect (correlated
+predictors shrink together) from the <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">ℓ</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math></span></eq> term. In practice it is often the safest
+default when you suspect a sparse signal but are unsure how correlated the predictors
+are.</p>
+<div class="code"><div class="code-bar"><span>python</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> sklearn.linear_model <span class="hljs-keyword">import</span> ElasticNetCV
+
+enet_cv = ElasticNetCV(cv=<span class="hljs-number">5</span>, random_state=<span class="hljs-number">0</span>).<span class="hljs-title function_ invoke__">fit</span>(X_s, y)
+n_nonzero = np.<span class="hljs-title function_ invoke__">sum</span>(enet_cv.<span class="hljs-property">coef_</span> != <span class="hljs-number">0</span>)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;ElasticNet  best λ=<span class="hljs-subst">{enet_cv.alpha_:<span class="hljs-number">.4</span>f}</span>  &quot;</span>
+      <span class="hljs-string">f&quot;l1_ratio=<span class="hljs-subst">{enet_cv.l1_ratio_:<span class="hljs-number">.2</span>f}</span>  non-zero coefs: <span class="hljs-subst">{n_nonzero}</span>&quot;</span>)
+</code></pre></div>
+<div class="code"><div class="code-bar"><span>bash</span><button type="button" class="copy" aria-label="Copy code to clipboard" data-label="Copy" data-copied="Copied" data-failed="Could not copy"><svg class="i-copy" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Copy</span></button></div><pre><code class="hljs language-bash">ElasticNet  best λ=0.1445  l1_ratio=0.50  non-zero coefs: 51
+</code></pre></div>
+<hr>
+<h2 id="when-to-use-each-method">When to use each method</h2>
+<p>All four methods solve the same problem, but they make different
+assumptions about where the signal lives.</p>
+<ul>
+<li><strong>Dense signal</strong> (<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>≫</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">p \gg n</annotation></semantics></math></span></eq>, many weak predictors) → <strong>Ridge</strong></li>
+<li><strong>Sparse signal</strong> (<eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>≫</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">p \gg n</annotation></semantics></math></span></eq>, few true predictors) → <strong>Lasso</strong> or Elastic Net</li>
+<li><strong>Correlated predictors</strong>, sparse signal → <strong>Elastic Net</strong></li>
+<li><strong>Latent structure</strong> matters for interpretability → <strong>PLS</strong></li>
+<li><strong>Unsupervised compression</strong> of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi></mrow><annotation encoding="application/x-tex">X</annotation></semantics></math></span></eq> then regression → <strong>PCR</strong></li>
+</ul>
+<p>If you are unsure, cross-validate all of them on a held-out set, the differences in
+practice can be huge, as the PCR vs PLS example above shows.</p>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

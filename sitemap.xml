@@ -1,1 +1,21 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://jsempereh.github.io/notes/nextcloud-installation/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/homelab/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/programming/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/</loc><lastmod>2026-12-09T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/psi-blindmatch/</loc><lastmod>2026-12-01T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/math/</loc><lastmod>2026-12-01T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/insar/</loc><lastmod>2026-07-11T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/insar-instantaneous-state/</loc><lastmod>2026-07-11T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/insar-model-selection/</loc><lastmod>2026-06-15T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/insar-from-scratch/</loc><lastmod>2026-06-12T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/tags/ml/</loc><lastmod>2026-05-22T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/pls-regression/</loc><lastmod>2026-05-22T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/tfm/</loc><lastmod>2025-11-02T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/tfg/</loc><lastmod>2025-11-01T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/pca-lae/</loc><lastmod>2025-10-03T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/notes/create-python-repo/</loc><lastmod>2025-07-20T00:00:00+00:00</lastmod></url><url><loc>https://jsempereh.github.io/categories/</loc></url><url><loc>https://jsempereh.github.io/projects/</loc></url></urlset>
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://jsempereh.github.io/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/</loc></url>
+<url><loc>https://jsempereh.github.io/about/</loc></url>
+<url><loc>https://jsempereh.github.io/projects/</loc></url>
+<url><loc>https://jsempereh.github.io/research/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/capacity-curves-gpr-rrae/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/nextcloud-installation/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/psi-blindmatch/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/insar-trust-the-map/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/citycube-thermal-sharpening/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/insar-instantaneous-state/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/insar-model-selection/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/insar-from-scratch/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/pls-regression/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/tfm/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/tfg/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/pca-lae/</loc></url>
+<url><loc>https://jsempereh.github.io/blog/create-python-repo/</loc></url>
+</urlset>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checking an InSAR velocity map · Javier Sempere</title>
+<meta name="description" content="Loop closure, fading bias, long interferograms and orbital ramps: how I check Sentinel-1 velocity maps, with results from Lorca, Valladolid and Madrid.">
+<link rel="canonical" href="https://jsempereh.github.io/blog/insar-trust-the-map/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131211">
+<meta property="og:site_name" content="Javier Sempere">
+<meta property="og:title" content="Checking an InSAR velocity map">
+<meta property="og:description" content="Loop closure, fading bias, long interferograms and orbital ramps: how I check Sentinel-1 velocity maps, with results from Lorca, Valladolid and Madrid.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jsempereh.github.io/blog/insar-trust-the-map/">
+<meta property="og:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Javier Sempere. Data scientist &amp; ML engineer">
+<meta name="twitter:image" content="https://jsempereh.github.io/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Checking an InSAR velocity map","description":"Loop closure, fading bias, long interferograms and orbital ramps: how I check Sentinel-1 velocity maps, with results from Lorca, Valladolid and Madrid.","datePublished":"2026-11-28","author":{"@type":"Person","name":"Javier Sempere"},"keywords":"insar, earth-observation, math"}</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i></div>
+
+<input type="checkbox" id="menu" class="sr" aria-label="Open or close the menu">
+<nav class="nav" aria-label="Main navigation">
+  <a class="brand" href="/" aria-label="Home">JS</a>
+  <label class="menubtn" for="menu" aria-hidden="true"><i></i><i></i></label>
+  <div class="tabs">
+    <a href="/blog/" aria-current="page">Blog</a>
+    <a href="/projects/">Projects</a>
+    <a href="/research/">Research</a>
+    <a href="/about/">About me</a>
+  </div>
+</nav>
+
+<main>
+<div class="view"><div class="progress" aria-hidden="true"></div>
+<article class="wrap post">
+  <header>
+    <p class="eyebrow">Post <span>/ 28 November 2026 · 5 min read</span></p>
+    <h1 class="title">Checking an InSAR velocity map</h1>
+    <p class="stand">Loop closure, fading bias, long interferograms and orbital ramps: how I check Sentinel-1 velocity maps, with results from Lorca, Valladolid and Madrid.</p>
+    
+  </header>
+  <div class="prose">
+<p><a href="https://jsempereh.github.io/InSAR-Orchestrator/">InSAR-Orchestrator</a> orders Sentinel-1 interferograms from ASF’s HyP3 and turns them into time series with <a href="https://doi.org/10.1016/j.cageo.2019.104331">MintPy</a>. To find out how accurate the result is, I processed one year (2023) over three areas in Spain and compared the velocities with the European Ground Motion Service (EGMS) and with GNSS stations. These are the checks I ended up using. For the basics, see <a href="/blog/insar-from-scratch/">the first post of the series</a>.</p>
+<h2 id="loop-closure">Loop closure</h2>
+<aside class="marginnote">
+<figure class="wide"><img src="/img/insar-trust-the-map-loop.svg" alt="Three dates joined by three interferograms" loading="lazy" decoding="async"><figcaption>The three interferograms between three dates form a loop.</figcaption></figure>
+</aside>
+<p>Three dates give three interferograms, and their unwrapped phases should satisfy</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>φ</mi><mo>=</mo><msub><mi>φ</mi><mn>12</mn></msub><mo>+</mo><msub><mi>φ</mi><mn>23</mn></msub><mo>−</mo><msub><mi>φ</mi><mn>13</mn></msub><mo>≈</mo><mn>0.</mn></mrow><annotation encoding="application/x-tex">
+\Delta\varphi = \varphi_{12} + \varphi_{23} - \varphi_{13} \approx 0.
+</annotation></semantics></math></span></div><p>If the closure is close to a multiple of <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>π</mi></mrow><annotation encoding="application/x-tex">2\pi</annotation></semantics></math></span></eq>, at least one interferogram was unwrapped wrongly. One cycle is 28 mm of displacement.<label for="sn-1" class="sn-num" aria-label="Show note 1"></label><input type="checkbox" id="sn-1" class="mt"><span class="sidenote">Half the Sentinel-1 wavelength (5.55 cm), because the signal travels both ways.</span> Following <a href="https://doi.org/10.1016/j.cageo.2019.104331">Yunjun et al. (2019)</a>, I look for the smallest integer correction <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>u</mi></mrow><annotation encoding="application/x-tex">u</annotation></semantics></math></span></eq> that closes all the loops, where <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi></mrow><annotation encoding="application/x-tex">C</annotation></semantics></math></span></eq> is the loop matrix and <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi></mrow><annotation encoding="application/x-tex">c</annotation></semantics></math></span></eq> the extra cycles in each loop:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mi>u</mi></munder><munder><mo>∑</mo><mi>i</mi></munder><mi mathvariant="normal">∣</mi><msub><mi>u</mi><mi>i</mi></msub><mi mathvariant="normal">∣</mi><mspace width="1em"/><mtext>subject to</mtext><mspace width="1em"/><mi>C</mi><mi>u</mi><mo>=</mo><mo>−</mo><mi>c</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+\min_u \sum_i |u_i| \quad \text{subject to} \quad C u = -c.
+</annotation></semantics></math></span></div><p>With synthetic errors added to real data, this recovered 98% of the affected pixels. It can’t detect an error shared by all the interferograms of one date, because it cancels in every loop.</p>
+<h2 id="fading-bias">Fading bias</h2>
+<p>Closures that are small but keep the same sign over time have another cause. Each pixel averages many scatterers, and in vegetated areas this leaves a <a href="https://doi.org/10.1109/TGRS.2020.3003421">systematic bias in short interferograms</a>, much weaker in longer ones.<label for="mn-1" class="sn-num mn" aria-label="Show margin note"></label><input type="checkbox" id="mn-1" class="mt"><span class="marginnote">It is called the <em>fading signal</em>. See <a href="https://doi.org/10.1109/TGRS.2015.2444431">De Zan et al. (2015)</a> for the physics and <a href="https://doi.org/10.1109/TGRS.2022.3167648">Zheng et al. (2022)</a> for its relation to the closure.</span> A network of short interferograms accumulates it. For loops that span a time <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi></mrow><annotation encoding="application/x-tex">T</annotation></semantics></math></span></eq>, the velocity bias of the short interferograms relative to the longest one is</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>v</mi><mtext>bias</mtext></msub><mo>=</mo><mo>−</mo><mfrac><mi>λ</mi><mrow><mn>4</mn><mi>π</mi></mrow></mfrac><mtext> </mtext><mfrac><mover accent="true"><mrow><mi mathvariant="normal">Δ</mi><mi>φ</mi></mrow><mo stretchy="true">‾</mo></mover><mi>T</mi></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+v_\text{bias} = -\frac{\lambda}{4\pi}\,\frac{\overline{\Delta\varphi}}{T}.
+</annotation></semantics></math></span></div><figure class="wide"><img src="/img/insar-trust-the-map-closure.webp" alt="Histogram of loop closures and velocity bias against coherence" loading="lazy" decoding="async"><figcaption>Lorca. Left: closure of 29 three-date loops in 58,685 pixels (log scale); yellow marks more than half a cycle. Right: velocity bias from four-date loops, by coherence (median and interquartile range), relative to the most coherent pixels.</figcaption></figure>
+<p>In Lorca, a farmed basin in Murcia, the bias is about −6 mm/year in the least coherent pixels, which looks like subsidence. In Madrid I found none.</p>
+<p>I also implemented the correction of <a href="https://doi.org/10.1016/j.rse.2022.113022">Maghsoudi et al. (2022)</a>. The estimated constants were close to the published ones (0.45 and 0.26, against 0.47 and 0.31), but in Lorca the corrected velocities agreed less with both EGMS and GNSS, so it is off by default.</p>
+<h2 id="adding-longer-interferograms">Adding longer interferograms</h2>
+<p>Longer interferograms have less bias, but they lose coherence and can alias. Unwrapping assumes less than half a cycle between neighbouring pixels, which limits the velocity difference it can follow in a time <eq><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">\Delta t</annotation></semantics></math></span></eq>:</p>
+<div class="math-block"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">∣</mi><mi mathvariant="normal">Δ</mi><mi>v</mi><msub><mi mathvariant="normal">∣</mi><mtext>max</mtext></msub><mo>=</mo><mfrac><mi>λ</mi><mrow><mn>4</mn><mtext> </mtext><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">
+|\Delta v|_\text{max} = \frac{\lambda}{4\,\Delta t}.
+</annotation></semantics></math></span></div><p>Lorca seemed a likely place for aliasing: groundwater pumping made the centre of the basin sink by <a href="https://doi.org/10.3390/rs8110965">up to 13 cm/year</a> between 2004 and 2013. I counted the steps of more than half a cycle between neighbouring pixels, and compared them with the number expected from the velocity map:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Interferogram</th>
+<th>Limit (mm/year)</th>
+<th>Steps found</th>
+<th>Steps expected</th>
+<th>Coherence at the steps / everywhere</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>36 days</td>
+<td>141</td>
+<td>0.01%</td>
+<td>0%</td>
+<td>0.24 / 0.88</td>
+</tr>
+<tr>
+<td>3 months</td>
+<td>53</td>
+<td>0.65%</td>
+<td>0%</td>
+<td>0.23 / 0.78</td>
+</tr>
+<tr>
+<td>1 year</td>
+<td>14</td>
+<td>2.4%</td>
+<td>0.07%</td>
+<td>0.22 / 0.65</td>
+</tr>
+</tbody>
+</table></div><p>Almost all the steps are in pixels with very low coherence, and the velocity explains hardly any of them. At 80 m, the problem of the long interferograms here is decorrelation, not aliasing.</p>
+<figure class="wide"><img src="/img/insar-trust-the-map-lorca.webp" alt="Velocity in Lorca, change with long pairs, and time series at LOR1" loading="lazy" decoding="async"><figcaption>Lorca. Left: line-of-sight velocity (blue: away from the satellite). Centre: change when long interferograms are added (yellow: less subsidence). Right: series at the GNSS station LOR1 (triangle); shaded, the months of 2023 with GNSS data.</figcaption></figure>
+<p>Adding 24 interferograms of three months and one of a year reduced the RMS difference with EGMS from 4.2 to 3.7 mm/year. In the subsiding zones it had the opposite effect: the mean offset from EGMS grew from about 1 to between 2 and 3 mm/year, always towards less subsidence. The change is largest where coherence is low, so it could be bias being removed or motion being lost. EGMS points to the second, but one site is not enough to decide.</p>
+<p>The GNSS station LOR1 doesn’t settle it. It only has data for the last five months of 2023, which leaves 13 dates. In that period GNSS gives −65 mm/year, and InSAR −27 or −14 depending on the network. Over the full year, both networks give about −25.</p>
+<h2 id="ramps">Ramps</h2>
+<p>Orbit errors and large-scale atmosphere, including the ionosphere, can add a tilted plane to each date. Around Valladolid, where the ground is practically stable, the planes were typically 16 mm from edge to edge, and over one year they produced a false velocity gradient.</p>
+<aside class="marginnote">
+<figure class="wide"><img src="/img/insar-trust-the-map-planes.webp" alt="Tilt of each date in Valladolid" loading="lazy" decoding="async"><figcaption>Tilt of the plane fitted to each date, Valladolid.</figcaption></figure>
+</aside>
+<p>Removing one plane per date lowered the RMS difference with EGMS from 6.8 to 5.1 mm/year.</p>
+<figure class="wide"><img src="/img/insar-trust-the-map-ramps.webp" alt="Velocity in Valladolid before and after removing one plane per date" loading="lazy" decoding="async"><figcaption>Valladolid. Line-of-sight velocity before and after removing one plane per date.</figcaption></figure>
+<p>This is only safe if the area is known to be stable, since real motion over a wide area also looks like a plane. In Lorca it made the agreement with EGMS worse. The tool warns about large planes and leaves the decision to the user.</p>
+<h2 id="comparison-with-egms">Comparison with EGMS</h2>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>Area</th>
+<th>RMS difference (mm/year)</th>
+<th>Correlation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Madrid</td>
+<td>1.5</td>
+<td>0.11</td>
+</tr>
+<tr>
+<td>Lorca, short interferograms</td>
+<td>4.2</td>
+<td>0.90</td>
+</tr>
+<tr>
+<td>Lorca, with long ones</td>
+<td>3.7</td>
+<td>0.92</td>
+</tr>
+<tr>
+<td>Valladolid</td>
+<td>6.8</td>
+<td>0.00</td>
+</tr>
+<tr>
+<td>Valladolid, ramps removed</td>
+<td>5.1</td>
+<td>0.13</td>
+</tr>
+</tbody>
+</table></div><p>The correlation is only informative where there is motion. Madrid has the lowest error and almost no correlation, because the ground there is stable and both maps contain mostly noise.</p>
+<p>These results are for 80 m pixels, one year and one line of sight per area. Reducing the fading bias further would need <em>phase linking</em>, which works with the original complex images (SLCs) instead of the HyP3 interferograms.</p>
+<p>The <a href="https://jsempereh.github.io/InSAR-Orchestrator/">docs</a> describe each check, and the code is on <a href="https://github.com/JSempereH/InSAR-Orchestrator">GitHub</a>.</p>
+
+  </div>
+  <a class="back" href="/blog/">← Back to the blog</a>
+</article></div>
+</main>
+
+<footer>
+  <div class="wrap cta">
+    <p>Want to talk?</p>
+    <a class="at" href="mailto:work.javiersempere@pm.me"><b aria-hidden="true">@</b> work.javiersempere@pm.me</a>
+  </div>
+  
+  <p class="wrap fnote">No cookies in this website, von der Leyen would be proud ❤️🇪🇺</p>
+  <nav class="wrap flinks" aria-label="Profiles and CV"><a href="https://github.com/JSempereH" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://linkedin.com/in/javier-sempere" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a></nav>
+  <div class="wrap legal"><span>© 2026 Javier Sempere</span></div>
+</footer>
+
+<p id="copy-status" class="sr" role="status" aria-live="polite"></p>
+<script>
+(function(){
+  var rv=document.querySelectorAll('.reveal'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if('IntersectionObserver' in window){
+    var n=0,io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;
+      if(el.classList.contains('reveal')&&e.isIntersecting&&!el.classList.contains('in')){el.style.transitionDelay=(n++%4)*70+'ms';el.classList.add('in');}
+      var v=el.querySelector('video.cover,video.pvid');if(v&&!rm){if(e.isIntersecting){v.play().catch(function(){})}else{v.pause()}}
+    });n=0},{threshold:.12});
+    rv.forEach(function(el){io.observe(el)});
+  }else{rv.forEach(function(el){el.classList.add('in')})}
+  document.querySelectorAll('details.dcard').forEach(function(d){var v=d.querySelector('video');if(!v)return;
+    function sync(){if(d.open){v.play().catch(function(){})}else{v.pause()}}
+    d.addEventListener('toggle',sync);sync();});
+  var m=document.getElementById('menu');
+  m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
+    var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
+        lbl=b.querySelector('.lbl'), st=document.getElementById('copy-status');
+    function done(ok){
+      clearTimeout(b._t);
+      b.dataset.state=ok?'ok':'fail';
+      lbl.textContent=ok?b.dataset.copied:b.dataset.failed;
+      st.textContent=lbl.textContent;
+      b._t=setTimeout(function(){b.removeAttribute('data-state');lbl.textContent=b.dataset.label;st.textContent='';},2000);
+    }
+    function fallback(){
+      var t=document.createElement('textarea'); t.value=text; t.setAttribute('readonly','');
+      t.style.cssText='position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var ok=false; try{ok=document.execCommand('copy')}catch(_){} t.remove(); done(ok);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(true)},fallback)}else{fallback()}
+  });
+})();
+</script>
+</body>
+</html>

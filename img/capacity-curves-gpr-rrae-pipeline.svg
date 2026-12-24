@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" role="img" aria-label="Two models map the same attribute vector to a capacity curve">
+<style>
+text{font-family:system-ui,sans-serif;font-size:13px;fill:#ece6d8}
+.m{fill:#a29b8c;font-size:12px}
+.b{fill:#1b1a18;stroke:#ece6d8;stroke-opacity:.45;stroke-width:1.5;rx:8}
+.k{fill:#1b1a18;stroke:#d4a03c;stroke-width:2.2;rx:8}
+.l{stroke:#ece6d8;stroke-opacity:.45;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.a{stroke:#d4a03c;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.t{fill:#d4a03c}
+</style>
+<rect width="900" height="400" fill="#131211"/>
+<rect class="b" x="24" y="150" width="150" height="100"/>
+<text x="99" y="187" text-anchor="middle">attributes x</text>
+<text x="99" y="208" text-anchor="middle" class="m">dwelling, neighbours,</text>
+<text x="99" y="225" text-anchor="middle" class="m">contact: 25 numbers</text>
+
+<text x="215" y="46" class="m">Model 1</text>
+<rect class="b" x="215" y="58" width="175" height="76"/><text x="302" y="90" text-anchor="middle">k independent GPs</text><text x="302" y="110" text-anchor="middle" class="m">Matérn kernel, one per score</text>
+<rect class="b" x="430" y="58" width="160" height="76"/><text x="510" y="90" text-anchor="middle">scores ẑ ± σ</text><text x="510" y="110" text-anchor="middle" class="m">k numbers</text>
+<rect class="b" x="630" y="58" width="146" height="76"/><text x="703" y="90" text-anchor="middle">μ + U</text><text x="719" y="95" class="m" font-size="10">k</text><text x="727" y="90">ẑ</text><text x="703" y="110" text-anchor="middle" class="m">PCA basis</text>
+
+<text x="215" y="246" class="m">Model 2</text>
+<rect class="k" x="215" y="258" width="175" height="76"/><text x="302" y="290" text-anchor="middle">predictor MLP</text><text x="302" y="310" text-anchor="middle" class="m">x → latent code z</text>
+<rect class="k" x="430" y="258" width="160" height="76"/><text x="510" y="290" text-anchor="middle">U<tspan dy="4" font-size="10">k</tspan><tspan dy="-4">U</tspan><tspan dy="-5" font-size="10">T</tspan><tspan dy="9">z</tspan></text><text x="510" y="310" text-anchor="middle" class="m">rank-k SVD projection</text>
+<rect class="k" x="630" y="258" width="146" height="76"/><text x="703" y="290" text-anchor="middle">decoder MLP</text><text x="703" y="310" text-anchor="middle" class="m">latent → curve</text>
+
+<path class="l" d="M174 190 H196 V96 H215"/><path class="l" d="M174 210 H196 V296 H215"/>
+<path class="l" d="M390 96 H430"/><path class="l" d="M590 96 H630"/>
+<path class="a" d="M390 296 H430"/><path class="a" d="M590 296 H630"/>
+<path class="l" d="M776 96 H800 V176"/><path class="a" d="M776 296 H800 V224"/>
+<rect class="b" x="790" y="176" width="100" height="48" style="stroke-opacity:0"/>
+<path class="a" d="M810 215 Q822 180 840 182 Q856 184 876 214" /><path class="l" d="M806 218 H880"/>
+<text x="845" y="244" text-anchor="middle" class="m">capacity curve</text>
+<text x="450" y="378" text-anchor="middle" class="m">Both models predict the same 200-point curve; only Model 2 needs an encoder, and only during training.</text>
+</svg>
