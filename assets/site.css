@@ -631,3 +631,10 @@ h1, .big, .day, .prose > h2, .spine .t, .principles li::before, .entry .day { fo
 /* narrow phones: long links wrap and wide formulas scroll inside their own box */
 .prose a { overflow-wrap: anywhere; }
 @media (max-width: 40rem) { .prose eq { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; } }
+
+/* margin images: click to enlarge (script in pages.mjs) */
+.zoomable { cursor: zoom-in; }
+.zveil { position: fixed; inset: 0; z-index: 60; cursor: zoom-out; opacity: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); transition: opacity .35s ease; }
+.zveil.on { opacity: 1; }
+.zimg { position: absolute; z-index: 61; max-width: none; cursor: zoom-out; border-radius: 10px; transform-origin: 0 0; transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
+@media (prefers-reduced-motion: reduce) { .zveil, .zimg { transition: none; } }

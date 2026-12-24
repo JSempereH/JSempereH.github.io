@@ -22,7 +22,7 @@
 <link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
 <script>document.documentElement.classList.add('js')</script>
 <link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+<link rel="stylesheet" href="/assets/site.css?v=65386c39">
 <meta name="robots" content="noindex">
 
 </head>
@@ -79,6 +79,32 @@
   var m=document.getElementById('menu');
   m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  // margin images: click to enlarge over a blurred page; click anywhere, scroll or Escape to send them back
+  var Z=null;
+  function zfrom(z){var r=z.img.getBoundingClientRect(),c=z.box;
+    return 'translate('+(r.left+scrollX-c.x)+'px,'+(r.top+scrollY-c.y)+'px) scale('+r.width/c.w+')'}
+  function zopen(img){
+    if(Z)return;
+    var r=img.getBoundingClientRect(),W=document.documentElement.clientWidth,H=innerHeight;
+    if(!r.width||!img.naturalWidth)return;
+    var k=Math.max(1,Math.min(Math.max(img.naturalWidth,r.width*2.2)/r.width,760/r.width,(W-16)/r.width,H*.86/r.height)),w=r.width*k,h=r.height*k;
+    var c=img.cloneNode(),v=document.createElement('div');
+    ['role','tabindex','loading'].forEach(function(a){c.removeAttribute(a)});c.alt='';c.decoding='sync';
+    v.className='zveil';c.className='zimg';
+    Z={img:img,c:c,v:v,box:{x:(W-w)/2+scrollX,y:(H-h)/2+scrollY,w:w}};
+    c.style.cssText='left:'+Z.box.x+'px;top:'+Z.box.y+'px;width:'+w+'px;height:'+h+'px;transform:'+zfrom(Z);
+    document.body.append(v,c);c.getBoundingClientRect();
+    img.style.opacity=0;v.classList.add('on');c.classList.add('on');c.style.transform='none';
+  }
+  function zend(){if(!Z)return;clearTimeout(Z.t);Z.img.style.opacity='';Z.c.remove();Z.v.remove();Z=null}
+  function zclose(){if(!Z||Z.t)return;Z.c.style.transform=zfrom(Z);Z.v.classList.remove('on');Z.c.classList.remove('on');Z.t=setTimeout(zend,rm?0:900);Z.c.addEventListener('transitionend',zend)}
+  document.querySelectorAll('.sidenote img,.marginnote img').forEach(function(i){if(i.closest('a'))return;
+    i.classList.add('zoomable');i.tabIndex=0;i.setAttribute('role','button');i.setAttribute('aria-label',"Enlarge image"+': '+i.alt);
+    i.addEventListener('click',function(e){e.stopPropagation();Z?zclose():zopen(i)});
+    i.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();Z?zclose():zopen(i)}});});
+  document.addEventListener('click',zclose);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')zclose()});
+  addEventListener('scroll',zclose,{passive:true});addEventListener('resize',zend);
   document.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
     var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),

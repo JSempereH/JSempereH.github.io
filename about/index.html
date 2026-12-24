@@ -23,7 +23,7 @@
 <link rel="alternate" type="application/rss+xml" title="Javier Sempere" href="/feed.xml">
 <script>document.documentElement.classList.add('js')</script>
 <link rel="preload" href="/fonts/playfair-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=0c8de6d9">
+<link rel="stylesheet" href="/assets/site.css?v=65386c39">
 
 
 </head>
@@ -47,7 +47,7 @@
 <article class="wrap post">
   <header>
     <p class="vside" aria-hidden="true"><span>Notes</span><span>Essays</span><span>Experiments</span></p>
-    <p class="bstats"><span>Updated<b>23 December 2026</b></span></p>
+    <p class="bstats"><span>Updated<b>24 December 2026</b></span></p>
     <div class="btitle"><div><p class="eyebrow">05 <span>/</span> About me</p><h1>About me</h1></div><span class="vtag" aria-hidden="true">Hello</span></div>
     <div class="rule" aria-hidden="true"></div>
     <p class="stand pstand">Where I studied, what I do at GMV, and the research I do in my free time.</p>
@@ -55,7 +55,7 @@
   <div class="prose">
 <h2 id="hi">Hi!</h2>
 <p>I’m Javier, and I was born in <a href="https://en.wikipedia.org/wiki/Alicante">Alicante</a>, Spain, in 2001. Alicante is a city on the Mediterranean coast and I spent my first 18 years there. Maybe that’s why I yearn for the sea when it isn’t near: it has always given me peace to hear the sound of the waves.</p>
-<p>I like a lot of different things, but in summary I like to explore and learn as much as I can. I enjoy reading a book alongside my cats, climbing (usually bouldering), hiking through Europe with my boyfriend and friends, and drinking coffee (loooots of coffee). I’m a very curious person, pretty chill I think, and I believe in doing as much good as possible while I roam this little blue dot called Earth.</p>
+<p>I like a lot of different things, but in summary I like to explore and learn as much as I can. I enjoy reading a book alongside my cats, climbing (usually bouldering), hiking through Europe with my boyfriend and friends, and drinking coffee (loooots of coffee). I’m a very curious person, pretty chill I think, and I believe in doing as much good as possible while I roam this pale blue dot called Earth.</p>
 <h2 id="what-i-studied">What I studied</h2>
 <p>I studied <a href="https://www.ucm.es/estudios/grado-ingenieriamatematica">Mathematical Engineering</a>, a fancy name for a mix of pure and applied mathematics, so I’m not an actual engineer: don’t ask me to use a screwdriver. I did this BSc in Madrid, Spain (2019-2023, here the degrees last 4 years = 240 ECTS). In my last year, I won a mathematical competition which allowed me to start working as a part-time intern at <a href="https://www.gmv.com/en">GMV</a> while I kept studying.</p>
 <p>Later, I did an MSc in <a href="https://www.ucm.es/estudios/master-tratamientoestadisticocomputacionadelalinfomacion">Computational Statistical Treatment of Information</a>, another fancy name for basically learning more about advanced statistics, programming and Big Data. Today it would probably be called Data Science.</p>
@@ -67,10 +67,11 @@
 <ul>
 <li><strong><a href="https://www.gmv.com/en/products/cybersecurity/utile-suite">uTile</a>:</strong> one of the main developers of a privacy-enhancing platform for federated AI training on sensitive data, built with SMPC, PSI and European Data Spaces. It was framed by <a href="https://www.tartaglia.es/">Tartaglia</a>, a Spanish consortium for privacy-preserving healthcare AI.</li>
 <li><strong><a href="https://navisp.esa.int/news/article/valle-novel-privacy-preserving-pnt-processing-techniques">VALLE</a>:</strong> an ESA NAVISP project on privacy-preserving positioning, where I wrote core modules in Zig and Python for encrypted GNSS signal processing.</li>
-<li><strong>Banking cybersecurity:</strong> sole consultant on a Google Cloud ETL and BI pipeline for DLP analysis at a major European bank, now monitoring 5,000+ endpoints, plus an AI agent that writes the security reports.</li>
+<li><strong>Banking cybersecurity:</strong> sole consultant on a Google Cloud ETL and BI pipeline for DLP analysis at a major European bank, now monitoring 5,000+ endpoints, plus an AI agent that writes and send the security reports.</li>
 <li><strong>Telemetry (now):</strong> an online anomaly detection and predictive maintenance module, tested on the <a href="https://www.esa.int/missions/about-us/directorates/resilience-navigation-and-connectivity/navigation/celeste">Celeste</a> satellite, with agentic AI and RAG to support operators.</li>
 </ul>
-<p>I’ve also done smaller projects of about three months each (training and deploying ML models, writing documentation, talking to clients) and I help write technical proposals for ESA. Overall it’s been a great experience: good colleagues, a lot of technical expertise, and the chance to lead projects and sponsored research activities, for which I’m very grateful.<label for="sn-2" class="sn-num" aria-label="Show note 2"></label><input type="checkbox" id="sn-2" class="mt"><span class="sidenote"><img src="/img/about-spaice-2026.webp" alt="Me at Columbus Module during a conference in ESTEC, Netherlands" loading="lazy" decoding="async"> Me at Columbus Module during SPAICE 2026 (ESTEC, Netherlands).</span></p>
+<p>I’ve also done smaller projects of about three months each (training and deploying ML models, writing documentation, talking to clients) and I help write technical proposals for ESA. Overall it’s been a great experience: good colleagues, a lot of technical expertise, and the chance to lead projects and sponsored research activities, for which I’m very grateful.<label for="sn-2" class="sn-num" aria-label="Show note 2"></label><input type="checkbox" id="sn-2" class="mt"><span class="sidenote"><img src="/img/about-spaice-2026.webp" alt="Me at Columbus Module during a conference in ESTEC, Netherlands" loading="lazy" decoding="async"> Me at Columbus Module during SPAICE 2026 Conference (ESTEC, Netherlands).</span></p>
+<p><em>Everything on this site is my own opinion and doesn’t represent the views of my employer.</em></p>
 <h2 id="research">Research</h2>
 <p>In my free time I collaborate with universities and researchers on a voluntary basis. Right now I’m focusing on remote sensing, AI applied to risk assessment in cities, probabilistic ML, and data-driven anomaly detection and predictive maintenance.</p>
 <p>You can find the resulting publications on the <a href="/research/">Research</a> page.</p>
@@ -108,6 +109,32 @@
   var m=document.getElementById('menu');
   m.addEventListener('change',function(){m.setAttribute('aria-expanded',m.checked)});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.checked){m.checked=false;m.setAttribute('aria-expanded','false')}});
+  // margin images: click to enlarge over a blurred page; click anywhere, scroll or Escape to send them back
+  var Z=null;
+  function zfrom(z){var r=z.img.getBoundingClientRect(),c=z.box;
+    return 'translate('+(r.left+scrollX-c.x)+'px,'+(r.top+scrollY-c.y)+'px) scale('+r.width/c.w+')'}
+  function zopen(img){
+    if(Z)return;
+    var r=img.getBoundingClientRect(),W=document.documentElement.clientWidth,H=innerHeight;
+    if(!r.width||!img.naturalWidth)return;
+    var k=Math.max(1,Math.min(Math.max(img.naturalWidth,r.width*2.2)/r.width,760/r.width,(W-16)/r.width,H*.86/r.height)),w=r.width*k,h=r.height*k;
+    var c=img.cloneNode(),v=document.createElement('div');
+    ['role','tabindex','loading'].forEach(function(a){c.removeAttribute(a)});c.alt='';c.decoding='sync';
+    v.className='zveil';c.className='zimg';
+    Z={img:img,c:c,v:v,box:{x:(W-w)/2+scrollX,y:(H-h)/2+scrollY,w:w}};
+    c.style.cssText='left:'+Z.box.x+'px;top:'+Z.box.y+'px;width:'+w+'px;height:'+h+'px;transform:'+zfrom(Z);
+    document.body.append(v,c);c.getBoundingClientRect();
+    img.style.opacity=0;v.classList.add('on');c.classList.add('on');c.style.transform='none';
+  }
+  function zend(){if(!Z)return;clearTimeout(Z.t);Z.img.style.opacity='';Z.c.remove();Z.v.remove();Z=null}
+  function zclose(){if(!Z||Z.t)return;Z.c.style.transform=zfrom(Z);Z.v.classList.remove('on');Z.c.classList.remove('on');Z.t=setTimeout(zend,rm?0:900);Z.c.addEventListener('transitionend',zend)}
+  document.querySelectorAll('.sidenote img,.marginnote img').forEach(function(i){if(i.closest('a'))return;
+    i.classList.add('zoomable');i.tabIndex=0;i.setAttribute('role','button');i.setAttribute('aria-label',"Enlarge image"+': '+i.alt);
+    i.addEventListener('click',function(e){e.stopPropagation();Z?zclose():zopen(i)});
+    i.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();Z?zclose():zopen(i)}});});
+  document.addEventListener('click',zclose);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')zclose()});
+  addEventListener('scroll',zclose,{passive:true});addEventListener('resize',zend);
   document.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('.copy'); if(!b) return;
     var text=b.closest('.code').querySelector('pre').textContent.replace(/\n$/,''),
